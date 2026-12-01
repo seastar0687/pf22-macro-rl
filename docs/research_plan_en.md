@@ -11,6 +11,8 @@
 
 ## 0. One-page summary
 
+> **Basis**: [3] Google's RL placement (the mainstream uses PPO); [4] MaskPlace, the source of our environment design; [6] EfficientPlace, RL plus tree search; [7] the fair-comparison debate between RL and SA; [1] PF22 code and report.
+
 **The problem.** A CPU chip holds 13 large functional blocks (macros), such as caches, ALUs and the memory controller. We have to decide where each block goes so that the wires between blocks are short, critical wires are even shorter, and each block sits near its preferred region, while blocks must not overlap, must stay inside the chip, and must be at least 10 µm apart.
 
 **Approach.** We formulate "place the macros one by one" as a reinforcement learning (RL) problem. The chip is divided into a 20 × 20 grid; at each step the agent picks a cell for the current macro, and 13 steps complete a placement. We compare two RL algorithms:
@@ -40,6 +42,8 @@ Plus two extensions:
 
 ### 1.1 Data
 
+> **Basis**: [1] data files and loader.
+
 The data is PF22's synthetic CPU design `cpu_macro_13` (`third_party/PF22_GNN_CPU/code_python_macro/macro_placement_project/data/`), loaded with the original `load_design_from_csv`.
 
 - 13 macros, total area 101,950 µm².
@@ -68,6 +72,8 @@ The table below is the fixed placement order (area descending, name as tie-break
 
 ### 1.2 Legality (hard constraints)
 
+> **Basis**: [1] the distance definition in `spacing_cost`; [2] measured spacing violations of Greedy and SA; [12] enforcing constraints with an action mask.
+
 A placement is legal when all of these hold:
 
 1. every macro lies entirely inside the chip;
@@ -77,6 +83,8 @@ A placement is legal when all of these hold:
 RL enforces all three through the action mask, so every completed RL placement is legal. PF22's Greedy and SA treat rule 3 only as a very light penalty, and in practice both violate it (see `REPORT.md`).
 
 ### 1.3 Cost function (lower is better)
+
+> **Basis**: [1] cost formulas and weights (`model/costs.py`, `model/rules.py`); [8] HPWL and timing as standard placement objectives; [9] the RUDY congestion estimate; [2] measured 75–94% congestion share of the full cost.
 
 Everything uses PF22's `CostFunction` with the weights in `DEFAULT_COST_WEIGHTS` (`model/rules.py`). Let (cx, cy) be a macro's centre.
 
@@ -103,9 +111,13 @@ Congestion uses a simplified RUDY estimate and thermal uses a power-density diff
 
 ## 2. Environment (MDP)
 
+> **Basis**: [10] definition of an MDP; [3][4] placement as a sequential decision of "one macro at a time, choosing a grid position".
+
 > Everything in this section is implemented and tested: `experiments/macro_rl/core.py`, `env.py`, `gym_env.py`, with 27 tests in `experiments/tests/`.
 
 ### 2.1 How an episode runs
+
+> **Basis**: [3][4] placing one macro at a time.
 
 1. The chip is divided into n × n = 20 × 20 cells: 50 µm per cell when S = 1000, 22.5 µm when S = 450.
 2. An episode has 13 steps. Step k (k = 0…12) places the macro with order k in table 1.1.
@@ -114,9 +126,13 @@ Congestion uses a simplified RUDY estimate and thermal uses a power-density diff
 
 ### 2.2 State
 
+> **Basis**: [10] Markov state: the current state contains everything needed to determine the future.
+
 The full state at step k is "the lower-left coordinates of the first k macros". Because the order is fixed, this determines everything: which macro comes next, which cells are still legal, and the current cost.
 
 ### 2.3 Action and mask
+
+> **Basis**: [12] masking invalid actions in policy gradients; [13] an empirical comparison of action-space shaping, including masking; [4] MaskPlace's position mask.
 
 - Action `a ∈ {0, …, 399}`. `row, col = divmod(a, 20)`; lower-left corner `x = col · S/20`, `y = row · S/20`. Row 0 is the bottom of the chip.
 - **Action mask**: a boolean array of length 400 marking the cells where the current macro may go. A cell is legal when:
@@ -127,9 +143,13 @@ The full state at step k is "the lower-left coordinates of the first k macros". 
 
 ### 2.4 Transitions
 
+> **Basis**: [10] deterministic transitions and episode termination.
+
 Deterministic: place the current macro at the chosen position, move on to the next macro, and recompute the next macro's legal cells. If the next macro has no legal cell, the episode ends as a **failure**. The environment has no randomness.
 
 ### 2.5 Reward
+
+> **Basis**: [11] potential-based reward shaping preserves the optimal policy; [4] per-step wirelength increase as the reward; [14][15] effect of reward scaling on PPO and related algorithms; [10] γ = 1 is valid for finite episodes; [2] source of μ and σ.
 
 **Normalisation constants.** From 1,000 random placements under the same rules, take the fast cost of the successful ones and compute the mean μ and standard deviation σ (`experiments/baseline_check.py`; stored under `reward_norm` in `results/baseline_check/summary.json`):
 
@@ -159,6 +179,8 @@ $$\sum_{k=0}^{12} r_k = \frac{\mu - C_{\text{fast}}}{\sigma}$$
 **Discount factor γ = 1.** An episode has at most 13 steps, so no discounting is needed; γ = 1 also makes the total exactly match the cost formula above.
 
 ### 2.6 Observation (what the agent sees)
+
+> **Basis**: [16] encoding the board as feature planes for a CNN; [4][5] position mask and wire mask; [18] hand-crafted input features speed up learning substantially; [17] the contrast without hand-crafted features (with large compute).
 
 At each step the agent receives a dict:
 
@@ -193,6 +215,8 @@ Observation after the episode ends: after a success, the legal-cell layer and `v
 
 ### 2.7 Remaining environment change
 
+> **Basis**: [1] `min_spacing` corresponds to PF22's `min_spacing_um`.
+
 - Add a `min_spacing` parameter to `EnvConfig` (default 10.0) and pass it to `GridProblem`, so the "overlap only" version is just a setting.
 - Everything else is done.
 
@@ -204,12 +228,16 @@ PPO and DQN use the same network body (backbone); only the output heads differ.
 
 ### 3.1 Why a CNN
 
+> **Basis**: [19] fully convolutional networks for per-cell (per-pixel) outputs; [4] treating placement as an image with a CNN; [16] reading a board with a CNN; [18] global pooling for global information.
+
 - On a grid, whether a cell is good depends mainly on what is around it. A CNN slides the same filters over the whole image, so a rule like "near a connected macro is better" is learned once and applies at every position.
 - Flattening the grid into 400 numbers and using a fully connected network (MLP) carries the same information, but the network does not know which cells are neighbours, so the same rule has to be learned separately at 400 positions. That is far less data-efficient.
 - The output also keeps the 20 × 20 shape (fully convolutional output): the score of cell (row, col) is computed directly from the content around the same position in the input.
 - A CNN only sees locally, so a "global pooling branch" adds global information. This is the approach used in KataGo (global pooling).
 
 ### 3.2 Input assembly
+
+> **Basis**: [21] CoordConv: giving a CNN explicit coordinate channels.
 
 Stack three things into one (C + 17, 20, 20) tensor:
 
@@ -220,6 +248,8 @@ Stack three things into one (C + 17, 20, 20) tensor:
 Input channels: 31 with H = 0, 32 with H = 1.
 
 ### 3.3 Architecture
+
+> **Basis**: [20] residual blocks (ResNet); [18] the global pooling bias structure; [22] orthogonal initialisation; [28] the usual output-layer gains in PPO implementations (0.01, 1).
 
 Channel width `c = 32` (may be raised to 64 if the pilot shows there is time; record it in the config file). No BatchNorm (the RL data distribution keeps shifting and BatchNorm tends to be unstable).
 
@@ -257,6 +287,8 @@ How the two algorithms use the heads:
 ## 4. PPO
 
 ### 4.1 How PPO works
+
+> **Basis**: [23] REINFORCE; [24] the policy gradient theorem; [27] actor-critic and entropy regularisation; [25] GAE; [26] PPO and the clipped objective; [12] effect of invalid-action masking on policy gradients.
 
 **Policy.** The network outputs probabilities π(a | s), the probability of choosing cell a in state s. Illegal cells get a logit of minus infinity, so their probability is 0.
 
@@ -305,6 +337,8 @@ The last term is the entropy, which encourages the policy to stay somewhat rando
 
 ### 4.2 Our PPO design
 
+> **Basis**: [29] Stable-Baselines3; [12] the masking method behind MaskablePPO; [26][29] defaults such as clip 0.2, λ 0.95 and learning rate 3e-4; [15][28] hyperparameters and implementation details (advantage standardisation, gradient clipping, shared body).
+
 **Implementation.** Use `MaskablePPO` from sb3-contrib 2.9.2 with a custom policy class (subclassing `MaskableActorCriticPolicy`):
 
 - features extractor = the network from section 3, outputting a 464-d vector that concatenates the 400 cell scores and the 64-d global features;
@@ -345,6 +379,8 @@ The last term is the entropy, which encourages the policy to stay somewhat rando
 
 ### 5.1 How DQN works
 
+> **Basis**: [30] Q-learning; [10] the Bellman equation and ε-greedy; [32] DQN (replay, target network); [31] experience replay; [33] Double DQN; [34] the Dueling architecture.
+
 **Q-value.** $Q(s, a)$ is "the total reward we end up with if we choose cell a in state s and then play optimally". Knowing Q, we can play directly: at each step choose the legal cell with the highest Q.
 
 **Bellman equation.** The optimal Q satisfies
@@ -376,6 +412,8 @@ $\mathcal L(s)$ is the set of legal cells. Subtracting the mean gives V and A cl
 **Exploration: ε-greedy.** With probability ε choose a random legal cell; otherwise choose the legal cell with the highest Q. ε decreases from 1 to 0.05.
 
 ### 5.2 Our DQN design
+
+> **Basis**: [36] eliminating invalid actions in DQN; [13] an empirical comparison of masking; [32] conventions for the Huber loss, update ratio and target sync; [35] Adam; [29] memory-saving replay storage (SB3's `optimize_memory_usage`); [37][38] extensions not used (n-step, PER, noisy nets).
 
 SB3's DQN does not support action masks, so we write DQN ourselves (`experiments/macro_rl/dqn.py`, PyTorch). **The mask must be applied in the following four places**; missing any of them makes learning go wrong:
 
@@ -449,6 +487,8 @@ No n-step returns, PER (prioritised replay) or noisy nets. These can be extensio
 
 ### 6.1 Idea
 
+> **Basis**: [39][40] beam search with neural networks for combinatorial optimisation; [16] network plus search (AlphaGo); [6] RL plus tree search for placement.
+
 Deterministic placement only follows the highest-Q cell at each step. If any step is misjudged, there is no way back. Beam search keeps the B partial placements that "currently look best" and extends them together:
 
 - B = 1 is deterministic placement;
@@ -458,6 +498,8 @@ This follows the same line of thought as AlphaGo ("network plus search") and Eff
 
 ### 6.2 Scoring
 
+> **Basis**: [10] Q estimates the future return; adding the reward collected so far estimates the episode total.
+
 At step k, the reward already collected on a beam is $G_k = \sum_{j<k} r_j = -C_k/\sigma$. For each legal cell a, the estimated "final total after choosing a" is
 
 $$\text{score}(a) = G_k + Q_\theta(s_k, a)$$
@@ -465,6 +507,8 @@ $$\text{score}(a) = G_k + Q_\theta(s_k, a)$$
 All candidates at the same step estimate the same quantity, the episode total $(\mu - C_{\text{fast}})/\sigma$, so they can be compared across beams.
 
 ### 6.3 Algorithm
+
+> **Basis**: [39][40] the standard beam search procedure.
 
 ```
 beams = [empty board], G = 0
@@ -487,6 +531,8 @@ return: the placement with the lowest fast cost among the B completed beams
 
 ### 6.4 Controls (answering "is it the Q-values that help, or the search itself?")
 
+> **Basis**: [41] "sample N times and keep the best" as a reference point; [7] fair comparison under equal budgets.
+
 | Method | Score | Purpose |
 |---|---|---|
 | DQN Q-value beam | $G_k + Q(s_k, a)$ | main method |
@@ -502,9 +548,13 @@ return: the placement with the lowest fast cost among the B completed beams
 
 ### 7.1 Idea
 
+> **Basis**: [42] simulated annealing; [43] SA for placement (TimberWolf); [7] the RL vs SA debate; [44] machine learning providing starting solutions for heuristics.
+
 PF22's SA starts from the Greedy placement and makes 30,000 small changes in continuous coordinates. Cheng, Kahng et al. (ISPD 2023) showed that in a fair comparison SA does not lose to Google's RL. We test a different relationship: **RL does not compete with SA, it finds a better starting point for SA**. RL is good at quickly producing a placement that is good overall; SA is good at fine-tuning in continuous coordinates.
 
 ### 7.2 Procedure
+
+> **Basis**: [1] PF22's SA implementation and parameters.
 
 SA always uses PF22's original `algorithms/simulated_annealing.optimize`:
 
@@ -529,6 +579,8 @@ Starting points (S = 1000; each start runs SA seeds 0, 1, 2):
 
 ### 7.3 What is recorded
 
+> **Basis**: [2] measured spacing violations of SA results.
+
 - SA's final fast cost, full cost, whether spacing is violated, and the minimum spacing.
 - The best-cost curve over SA steps (history).
 - "Steps needed to reach the mean final cost of SA started from Greedy".
@@ -538,6 +590,8 @@ Note: SA's moves break the 10 µm spacing (section 1.2), so SA results must be l
 ---
 
 ## 8. Baselines
+
+> **Basis**: [1][2] PF22's Greedy, SA, GA, Tabu and the baseline check; [41] the best-of-random-samples reference.
 
 | Method | Setting | Legality |
 |---|---|---|
@@ -556,6 +610,8 @@ The first four need no training. The PF22 Greedy and SA numbers are already in `
 
 ### 9.1 Metrics
 
+> **Basis**: [1] cost terms; [7] reporting both runtime and number of evaluations.
+
 | Metric | Description |
 |---|---|
 | **Fast cost** (primary) | lower is better; computed only for completed placements |
@@ -567,6 +623,8 @@ The first four need no training. The PF22 Greedy and SA numbers are already in `
 | Number of evaluations | how many complete placements had their cost computed (episodes during training count too) |
 
 ### 9.2 Evaluation protocol
+
+> **Basis**: [45] reporting learning curves over multiple seeds; [41] best-of-K; [7] budget comparison including training cost.
 
 **E1 Learning curves.** Evaluate every 25,000 environment steps during training:
 
@@ -603,10 +661,14 @@ Compare with PF22 SA's 30,000 evaluations. Report the conclusions from both angl
 
 ### 9.3 Statistics
 
+> **Basis**: [45] how the number of seeds and variance affect conclusions; [46] reporting with few seeds.
+
 - Train 3 seeds (0, 1, 2) per setting; report mean ± standard deviation and list each seed's numbers.
 - With only 3 samples, no significance tests. Write "better" only when all 3 seeds beat the competitor; otherwise write "similar" or "inconsistent".
 
 ### 9.4 Figures and tables to produce
+
+> **Basis**: [45][46] how to present results.
 
 1. Learning curves: PPO vs DQN, H = 0 / 1 (E1).
 2. Equal-budget curves: K on the x-axis (log scale), best fast cost on the y-axis (E3).
@@ -621,6 +683,8 @@ Compare with PF22 SA's 30,000 evaluations. Report the conclusions from both angl
 
 ### 10.1 Pilot runs (required before the main experiments)
 
+> **Basis**: [45] use different seeds for tuning and testing; [15] hyperparameter sensitivity.
+
 | ID | Content | Pass criterion / output |
 |---|---|---|
 | P0 | `pytest experiments/tests` | all pass |
@@ -634,6 +698,8 @@ Pilots and tuning use seed 100 only; final results use seeds 0, 1, 2, so nothing
 **Rule for the total number of steps**: PPO and DQN use the same number of environment steps. Pick the largest value such that one training run of the slower algorithm takes ≤ 75 minutes, capped at 500,000 steps. DQN does roughly 3 times as much network computation per step as PPO, so DQN usually sets the limit.
 
 ### 10.2 Main experiments (S = 1000)
+
+> **Basis**: [45] multiple seeds per setting.
 
 | Group | Algorithm | H | Seeds | Runs | Priority |
 |---|---|---|---|---:|---|
@@ -653,6 +719,8 @@ Pilots and tuning use seed 100 only; final results use seeds 0, 1, 2, so nothing
 
 ### 11.1 Software environment
 
+> **Basis**: [29] SB3 versions and interfaces.
+
 - Python 3.12 (tested on macOS arm64).
 - Main package versions: numpy 2.5.5, torch 2.15.0, gymnasium 1.4.0, stable-baselines3 2.9.2, sb3-contrib 2.9.2, matplotlib 3.11.2, pytest 9.2.0 (see `requirements.txt`).
 - PF22 code: submodule `third_party/PF22_GNN_CPU`, commit `f35bdb4`.
@@ -667,6 +735,8 @@ python experiments/baseline_check.py | tee experiments/results/baseline_check/lo
 ```
 
 ### 11.2 Seeds
+
+> **Basis**: [47] PyTorch reproducibility notes; [45] the effect of seeds on results.
 
 | Purpose | Seed |
 |---|---|
@@ -740,21 +810,54 @@ Every piece of code gets a code review and tests. In particular, test: the four 
 
 ## 14. References
 
-- Mirhoseini et al., "A graph placement methodology for fast chip design," *Nature* 2021. (Google's RL placement; policy + value networks)
-- Lai, Mu, Luo, "MaskPlace: Fast Chip Placement via Reinforced Visual Representation Learning," NeurIPS 2022, arXiv:2211.13382. (position / wire / view masks, per-step reward)
-- Shi et al., "Macro Placement by Wire-Mask-Guided Black-Box Optimization," NeurIPS 2023, arXiv:2306.16844.
-- Geng et al., "Reinforcement Learning within Tree Search for Fast Macro Placement," ICML 2024. (EfficientPlace)
-- Cheng, Kahng, Kundu, Wang, Wang, "Assessment of Reinforcement Learning for Macro Placement," ISPD 2023, arXiv:2302.11014.
-- Schulman et al., "Proximal Policy Optimization Algorithms," arXiv:1707.06347, 2017.
-- Schulman et al., "High-Dimensional Continuous Control Using Generalized Advantage Estimation," ICLR 2016. (GAE)
-- Huang, Ontañón, "A Closer Look at Invalid Action Masking in Policy Gradient Algorithms," FLAIRS 2022. (basis of MaskablePPO)
-- Mnih et al., "Human-level control through deep reinforcement learning," *Nature* 2015. (DQN)
-- van Hasselt, Guez, Silver, "Deep Reinforcement Learning with Double Q-learning," AAAI 2016.
-- Wang et al., "Dueling Network Architectures for Deep Reinforcement Learning," ICML 2016.
-- Ng, Harada, Russell, "Policy invariance under reward transformations," ICML 1999. (reward shaping)
-- Liu et al., "An intriguing failing of convolutional neural networks and the CoordConv solution," NeurIPS 2018.
-- Wu, "Accelerating Self-Play Learning in Go," arXiv:1902.10565, 2019. (KataGo; global pooling, hand-crafted input features)
-- Silver et al., "Mastering the game of Go with deep neural networks and tree search," *Nature* 2016. (AlphaGo)
-- Silver et al., "Mastering the game of Go without human knowledge," *Nature* 2017. (AlphaGo Zero)
+The numbers in each section's "Basis" line refer to this list.
 
-> Details to verify before citing: that Google 2021 uses PPO, that MaskPlace uses PPO, and the exact list of AlphaGo's input features.
+1. PF22 technical report (2026-11-13, shared within the group) and code: SpeedTomy/PF22_GNN_CPU, commit `f35bdb4`. <https://github.com/SpeedTomy/PF22_GNN_CPU>
+2. Baseline check report of this repository: [`REPORT.md`](../REPORT.md).
+3. A. Mirhoseini, A. Goldie, et al., "A graph placement methodology for fast chip design," *Nature* 594, 207–212, 2021.
+4. Y. Lai, Y. Mu, P. Luo, "MaskPlace: Fast Chip Placement via Reinforced Visual Representation Learning," NeurIPS 2022. arXiv:2211.13382.
+5. Y. Shi, K. Xue, L. Song, C. Qian, "Macro Placement by Wire-Mask-Guided Black-Box Optimization," NeurIPS 2023. arXiv:2306.16844.
+6. Z. Geng et al., "Reinforcement Learning within Tree Search for Fast Macro Placement," ICML 2024 (PMLR 235).
+7. C.-K. Cheng, A. B. Kahng, S. Kundu, Y. Wang, Z. Wang, "Assessment of Reinforcement Learning for Macro Placement," ISPD 2023. arXiv:2302.11014.
+8. A. B. Kahng, J. Lienig, I. L. Markov, J. Hu, *VLSI Physical Design: From Graph Partitioning to Timing Closure*, Springer, 2011.
+9. P. Spindler, F. M. Johannes, "Fast and Accurate Routing Demand Estimation for Efficient Routability-driven Placement," DATE 2007.
+10. R. S. Sutton, A. G. Barto, *Reinforcement Learning: An Introduction*, 2nd ed., MIT Press, 2018.
+11. A. Y. Ng, D. Harada, S. Russell, "Policy invariance under reward transformations: Theory and application to reward shaping," ICML 1999.
+12. S. Huang, S. Ontañón, "A Closer Look at Invalid Action Masking in Policy Gradient Algorithms," FLAIRS 2022. arXiv:2006.14171.
+13. A. Kanervisto, C. Scheller, V. Hautamäki, "Action Space Shaping in Deep Reinforcement Learning," IEEE Conference on Games 2020.
+14. L. Engstrom et al., "Implementation Matters in Deep Policy Gradients: A Case Study on PPO and TRPO," ICLR 2020.
+15. M. Andrychowicz et al., "What Matters for On-Policy Deep Actor-Critic Methods? A Large-Scale Study," ICLR 2021.
+16. D. Silver et al., "Mastering the game of Go with deep neural networks and tree search," *Nature* 529, 2016.
+17. D. Silver et al., "Mastering the game of Go without human knowledge," *Nature* 550, 2017.
+18. D. J. Wu, "Accelerating Self-Play Learning in Go," arXiv:1902.10565, 2019.
+19. J. Long, E. Shelhamer, T. Darrell, "Fully Convolutional Networks for Semantic Segmentation," CVPR 2015.
+20. K. He, X. Zhang, S. Ren, J. Sun, "Deep Residual Learning for Image Recognition," CVPR 2016.
+21. R. Liu et al., "An intriguing failing of convolutional neural networks and the CoordConv solution," NeurIPS 2018.
+22. A. M. Saxe, J. L. McClelland, S. Ganguli, "Exact solutions to the nonlinear dynamics of learning in deep linear neural networks," ICLR 2014.
+23. R. J. Williams, "Simple statistical gradient-following algorithms for connectionist reinforcement learning," *Machine Learning* 8, 1992.
+24. R. S. Sutton, D. McAllester, S. Singh, Y. Mansour, "Policy Gradient Methods for Reinforcement Learning with Function Approximation," NeurIPS 1999.
+25. J. Schulman, P. Moritz, S. Levine, M. Jordan, P. Abbeel, "High-Dimensional Continuous Control Using Generalized Advantage Estimation," ICLR 2016.
+26. J. Schulman, F. Wolski, P. Dhariwal, A. Radford, O. Klimov, "Proximal Policy Optimization Algorithms," arXiv:1707.06347, 2017.
+27. V. Mnih et al., "Asynchronous Methods for Deep Reinforcement Learning," ICML 2016.
+28. S. Huang, R. F. J. Dossa, A. Raffin, A. Kanervisto, W. Wang, "The 37 Implementation Details of Proximal Policy Optimization," ICLR Blog Track, 2022.
+29. A. Raffin et al., "Stable-Baselines3: Reliable Reinforcement Learning Implementations," *JMLR* 22, 2021.
+30. C. J. C. H. Watkins, P. Dayan, "Q-learning," *Machine Learning* 8, 1992.
+31. L.-J. Lin, "Self-improving reactive agents based on reinforcement learning, planning and teaching," *Machine Learning* 8, 1992.
+32. V. Mnih et al., "Human-level control through deep reinforcement learning," *Nature* 518, 2015.
+33. H. van Hasselt, A. Guez, D. Silver, "Deep Reinforcement Learning with Double Q-learning," AAAI 2016.
+34. Z. Wang et al., "Dueling Network Architectures for Deep Reinforcement Learning," ICML 2016.
+35. D. P. Kingma, J. Ba, "Adam: A Method for Stochastic Optimization," ICLR 2015.
+36. T. Zahavy, M. Haroush, N. Merlis, D. J. Mankowitz, S. Mannor, "Learn What Not to Learn: Action Elimination with Deep Reinforcement Learning," NeurIPS 2018.
+37. M. Hessel et al., "Rainbow: Combining Improvements in Deep Reinforcement Learning," AAAI 2018.
+38. T. Schaul, J. Quan, I. Antonoglou, D. Silver, "Prioritized Experience Replay," ICLR 2016.
+39. O. Vinyals, M. Fortunato, N. Jaitly, "Pointer Networks," NeurIPS 2015.
+40. C. K. Joshi, T. Laurent, X. Bresson, "An Efficient Graph Convolutional Network Technique for the Travelling Salesman Problem," arXiv:1906.01227, 2019.
+41. W. Kool, H. van Hoof, M. Welling, "Attention, Learn to Solve Routing Problems!," ICLR 2019.
+42. S. Kirkpatrick, C. D. Gelatt, M. P. Vecchi, "Optimization by Simulated Annealing," *Science* 220, 1983.
+43. C. Sechen, A. Sangiovanni-Vincentelli, "The TimberWolf Placement and Routing Package," *IEEE Journal of Solid-State Circuits* 20, 1985.
+44. Y. Bengio, A. Lodi, A. Prouvost, "Machine learning for combinatorial optimization: A methodological tour d'horizon," *European Journal of Operational Research* 290, 2021.
+45. P. Henderson et al., "Deep Reinforcement Learning that Matters," AAAI 2018.
+46. R. Agarwal et al., "Deep Reinforcement Learning at the Edge of the Statistical Precipice," NeurIPS 2021.
+47. PyTorch documentation, "Reproducibility." <https://pytorch.org/docs/stable/notes/randomness.html>
+
+> Note: the evidence that [3] and [4] use PPO is indirect: [3] cites the PPO paper, and [4]'s official code trains with `PPO2.py`. The full list of AlphaGo's input features is in Extended Data Table 2 of [16]; check it before citing specific features.

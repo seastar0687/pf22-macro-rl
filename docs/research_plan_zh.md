@@ -11,6 +11,8 @@
 
 ## 0. 一頁摘要
 
+> **依據**：[3] Google 的 RL 擺放（主流用 PPO）；[4] MaskPlace，本計畫環境設計的來源；[6] EfficientPlace，RL 加樹搜尋；[7] RL 與 SA 的公平比較爭議；[1] PF22 的程式與報告。
+
 **要解決的問題。** 一顆 CPU 晶片上有 13 個大型功能區塊（macro），例如快取、ALU、記憶體控制器。我們要決定每個區塊放在晶片的哪裡，讓區塊之間的連線短、關鍵連線更短、每個區塊盡量落在它偏好的區域，同時不能重疊、不能出界、彼此至少隔 10 µm。
 
 **做法。** 把「一個一個放 macro」寫成強化學習（RL）問題：晶片切成 20 × 20 的格子，每一步替目前的 macro 選一個格子，13 步放完。比較兩種 RL 演算法：
@@ -40,6 +42,8 @@
 
 ### 1.1 資料
 
+> **依據**：[1] 資料檔與讀取程式。
+
 資料來自 PF22 的合成 CPU 設計 `cpu_macro_13`（`third_party/PF22_GNN_CPU/code_python_macro/macro_placement_project/data/`），用原本的 `load_design_from_csv` 讀入。
 
 - 13 個 macro，總面積 101,950 µm²。
@@ -68,6 +72,8 @@
 
 ### 1.2 合法性（硬性限制）
 
+> **依據**：[1] `spacing_cost` 的距離定義；[2] Greedy 與 SA 違反間距的實測；[12] 用 action mask 強制限制。
+
 一個擺法合法，要同時滿足：
 
 1. 每個 macro 完全在晶片內；
@@ -77,6 +83,8 @@
 RL 透過 action mask 強制滿足這三條，所以 RL 產生的每個完成擺法都合法。PF22 的 Greedy 和 SA 只把第 3 條當成很輕的懲罰，實測都會違反（見 `REPORT.md`）。
 
 ### 1.3 成本函數（越低越好）
+
+> **依據**：[1] 成本公式與權重（`model/costs.py`、`model/rules.py`）；[8] HPWL 和時序是 placement 的標準目標；[9] RUDY 塞車估計；[2] 塞車佔完整成本 75–94% 的實測。
 
 全部沿用 PF22 的 `CostFunction`，權重是 `model/rules.py` 的 `DEFAULT_COST_WEIGHTS`。記 macro 中心為 (cx, cy)。
 
@@ -103,9 +111,13 @@ $$C_{\text{full}} = C_{\text{fast}} + 800\cdot\text{Congestion} + 500\cdot\text{
 
 ## 2. 環境（MDP）
 
+> **依據**：[10] MDP 的定義；[3][4] 把擺放寫成「一次放一個 macro、在格點上選位置」的序列決策。
+
 > 這一節的內容已經實作並測試過：`experiments/macro_rl/core.py`、`env.py`、`gym_env.py`，27 項測試在 `experiments/tests/`。
 
 ### 2.1 一局怎麼進行
+
+> **依據**：[3][4] 一次放一個 macro 的做法。
 
 1. 晶片切成 n × n = 20 × 20 的格子。S = 1000 時每格 50 µm；S = 450 時每格 22.5 µm。
 2. 一局有 13 步。第 k 步（k = 0…12）放表 1.1 中順序 k 的 macro。
@@ -114,9 +126,13 @@ $$C_{\text{full}} = C_{\text{fast}} + 800\cdot\text{Congestion} + 500\cdot\text{
 
 ### 2.2 State（狀態）
 
+> **依據**：[10] 馬可夫狀態：目前狀態已包含決定未來所需的全部資訊。
+
 第 k 步的完整狀態是「前 k 個 macro 各自的左下角座標」。因為順序固定，這就決定了一切：下一個要放誰、哪些格子還合法、目前的成本。
 
 ### 2.3 Action（動作）與 mask
+
+> **依據**：[12] 在 policy gradient 中把不合法動作 mask 掉；[13] 動作空間設計（含 masking）的實證比較；[4] MaskPlace 的 position mask。
 
 - 動作 `a ∈ {0, …, 399}`。`row, col = divmod(a, 20)`；左下角座標 `x = col · S/20`，`y = row · S/20`。row 0 在晶片最下面。
 - **Action mask**：一個長度 400 的布林陣列，標出目前 macro 可以放的格子。格子合法的條件：
@@ -127,9 +143,13 @@ $$C_{\text{full}} = C_{\text{fast}} + 800\cdot\text{Congestion} + 500\cdot\text{
 
 ### 2.4 狀態轉移
 
+> **依據**：[10] 確定性轉移與 episode 結束條件。
+
 確定性的：把目前 macro 放到選定位置，換下一個 macro，重新計算下一個 macro 的合法格子。下一個 macro 沒有任何合法格子時，這局以**失敗**結束。環境沒有任何隨機性。
 
 ### 2.5 Reward
+
+> **依據**：[11] potential-based reward shaping 不改變最佳策略；[4] 用每步線長增量當 reward；[14][15] reward 縮放對 PPO 等演算法的影響；[10] 有限長度的 episode 可以用 γ = 1；[2] μ、σ 的來源。
 
 **正規化常數。** 用 1,000 次「同規則隨機擺放」中成功那些局的快速成本，算出平均 μ 和標準差 σ（`experiments/baseline_check.py`，結果存在 `results/baseline_check/summary.json` 的 `reward_norm`）：
 
@@ -159,6 +179,8 @@ $$\sum_{k=0}^{12} r_k = \frac{\mu - C_{\text{fast}}}{\sigma}$$
 **折扣因子 γ = 1。** 一局最多 13 步，不需要折扣；γ = 1 也讓總分剛好等於上面的成本公式。
 
 ### 2.6 Observation（agent 看到的東西）
+
+> **依據**：[16] 把盤面寫成多張特徵圖層給 CNN；[4][5] position mask 與 wire mask；[18] 人工輸入特徵能明顯加速學習；[17] 不給人工特徵的對照（運算量大時）。
 
 每一步給 agent 一個 dict：
 
@@ -193,6 +215,8 @@ $$H(a) = \frac{\Delta(a) - \min_{\text{legal}}\Delta}{\max_{\text{legal}}\Delta 
 
 ### 2.7 待補的環境改動
 
+> **依據**：[1] `min_spacing` 對應 PF22 的 `min_spacing_um`。
+
 - `EnvConfig` 加一個 `min_spacing` 參數（預設 10.0），傳給 `GridProblem`，讓「只禁止重疊」的版本只要改設定。
 - 其他部分已完成。
 
@@ -204,12 +228,16 @@ PPO 和 DQN 用同一個網路主體（backbone），只有最後的輸出頭不
 
 ### 3.1 為什麼用 CNN
 
+> **依據**：[19] 全卷積網路做逐格（逐像素）輸出；[4] 用 CNN 把擺放當成看圖；[16] 用 CNN 讀棋盤；[18] global pooling 補全局資訊。
+
 - 格點上「哪一格好」主要取決於它附近有什麼。CNN 用同一組濾鏡掃過整張圖，「靠近有連線的 macro 比較好」這種規則只要學一次，每個位置都適用。
 - 攤平成 400 個數字再用全連接網路（MLP），資訊量一樣，但網路不知道哪些格子相鄰，同一條規則要在 400 個位置各學一次，資料效率差很多。
 - 輸出也保持 20 × 20 的形狀（全卷積輸出）：第 (row, col) 格的分數直接由輸入圖上同一位置附近的內容算出來。
 - CNN 只看得到附近，所以再加「全域池化分支」補上全局資訊。這是 KataGo 用的做法（global pooling）。
 
 ### 3.2 輸入的組合
+
+> **依據**：[21] CoordConv：給 CNN 明確的座標圖層。
 
 把三樣東西疊成一張 (C + 17, 20, 20) 的圖：
 
@@ -220,6 +248,8 @@ PPO 和 DQN 用同一個網路主體（backbone），只有最後的輸出頭不
 輸入通道數：H = 0 時 31，H = 1 時 32。
 
 ### 3.3 架構
+
+> **依據**：[20] 殘差區塊（ResNet）；[18] global pooling bias 結構；[22] orthogonal 初始化；[28] PPO 實作慣用的輸出層 gain（0.01、1）。
 
 通道寬度 `c = 32`（若試跑顯示時間足夠可改 64，要在設定檔記錄）。不使用 BatchNorm（RL 的資料分佈會變，BatchNorm 容易不穩）。
 
@@ -257,6 +287,8 @@ GlobalPoolBias(c):  g = concat(mean_hw(x), max_hw(x))  # (B, 2c)
 ## 4. PPO
 
 ### 4.1 PPO 是怎麼運作的
+
+> **依據**：[23] REINFORCE；[24] 策略梯度定理；[27] actor-critic 與熵正則化；[25] GAE；[26] PPO 與 clip 目標；[12] 不合法動作 mask 對 policy gradient 的影響。
 
 **策略。** 網路輸出一組機率 π(a | s)，代表在盤面 s 選格子 a 的機率。不合法格子的 logit 設成負無限大，機率就是 0。
 
@@ -305,6 +337,8 @@ $$L = -L^{\text{clip}} + c_v\,\mathbb{E}\big[(V_\theta(s_t) - \hat R_t)^2\big] -
 
 ### 4.2 我們的 PPO 設計
 
+> **依據**：[29] Stable-Baselines3；[12] MaskablePPO 依據的 masking 方法；[26][29] clip 0.2、λ 0.95、學習率 3e-4 等預設值；[15][28] 超參數與實作細節（advantage 標準化、梯度裁切、共用主體）。
+
 **實作方式。** 用 sb3-contrib 2.9.2 的 `MaskablePPO`，搭配自訂的 policy 類別（繼承 `MaskableActorCriticPolicy`）：
 
 - features extractor = 第 3 節的網路，輸出「400 個格子分數」和「64 維全局特徵」串接成的 464 維向量；
@@ -345,6 +379,8 @@ $$L = -L^{\text{clip}} + c_v\,\mathbb{E}\big[(V_\theta(s_t) - \hat R_t)^2\big] -
 
 ### 5.1 DQN 是怎麼運作的
 
+> **依據**：[30] Q-learning；[10] Bellman 方程與 ε-greedy；[32] DQN（replay、target network）；[31] experience replay；[33] Double DQN；[34] Dueling 架構。
+
 **Q 值。** $Q(s, a)$ 代表「在盤面 s 選格子 a，之後都照最好的方式下，最後能拿到的總分」。知道 Q 就能直接下：每一步選 Q 最大的合法格子。
 
 **Bellman 方程。** 最佳的 Q 滿足
@@ -376,6 +412,8 @@ $\mathcal L(s)$ 是合法格子集合。減掉平均讓 V 和 A 分工明確：�
 **探索：ε-greedy。** 機率 ε 隨機選一個合法格子，其餘時候選 Q 最大的合法格子。ε 從 1 逐漸降到 0.05。
 
 ### 5.2 我們的 DQN 設計
+
+> **依據**：[36] 在 DQN 中排除不合法動作；[13] masking 的實證比較；[32] Huber 損失、更新比例、目標網路同步的慣例；[35] Adam；[29] 省記憶體的 replay 存法（SB3 的 `optimize_memory_usage`）；[37][38] 未採用的延伸（n-step、PER、noisy net）。
 
 SB3 的 DQN 不支援 action mask，所以 DQN 要自己寫（`experiments/macro_rl/dqn.py`，PyTorch）。**mask 必須套用在下面四個地方**，漏掉任何一個都會學歪：
 
@@ -449,6 +487,8 @@ for 每個向量步 t（每次 8 個環境各走一步）:
 
 ### 6.1 想法
 
+> **依據**：[39][40] 用神經網路解組合最佳化時的 beam search；[16] 網路加搜尋（AlphaGo）；[6] 擺放問題中的 RL 加樹搜尋。
+
 決定性擺放每一步只走 Q 最大的那一格。只要某一步估錯，後面就回不去了。beam search 同時保留 B 種「目前看起來最好」的部分擺法一起往下走：
 
 - B = 1 就是決定性擺放；
@@ -458,6 +498,8 @@ for 每個向量步 t（每次 8 個環境各走一步）:
 
 ### 6.2 分數怎麼算
 
+> **依據**：[10] Q 值是未來總分的估計，加上已得的 reward 就是整局總分的估計。
+
 第 k 步、某條 beam 已經拿到的 reward 總和是 $G_k = \sum_{j<k} r_j = -C_k/\sigma$。對每個合法格子 a，「選 a 之後的最終總分」估計為
 
 $$\text{score}(a) = G_k + Q_\theta(s_k, a)$$
@@ -465,6 +507,8 @@ $$\text{score}(a) = G_k + Q_\theta(s_k, a)$$
 同一步的所有候選都在估同一個量，也就是整局總分 $(\mu - C_{\text{fast}})/\sigma$，所以可以跨 beam 比較。
 
 ### 6.3 演算法
+
+> **依據**：[39][40] beam search 的標準流程。
 
 ```
 beams = [空盤面]，G = 0
@@ -487,6 +531,8 @@ for k = 0 … 12:
 
 ### 6.4 對照組（回答「是 Q 值有用，還是搜尋本身有用」）
 
+> **依據**：[41] 以「抽樣 N 次取最好」當比較基準；[7] 相同預算下的公平比較。
+
 | 方法 | 分數 | 用途 |
 |---|---|---|
 | DQN Q 值 beam | $G_k + Q(s_k, a)$ | 主角 |
@@ -502,9 +548,13 @@ for k = 0 … 12:
 
 ### 7.1 想法
 
+> **依據**：[42] 模擬退火；[43] SA 用於 placement（TimberWolf）；[7] RL 與 SA 的比較爭議；[44] 用機器學習替啟發式演算法提供起始解。
+
 PF22 的 SA 從 Greedy 的擺法出發，在連續座標上做 30,000 次小修改。Cheng、Kahng 等人（ISPD 2023）指出，公平比較時 SA 不輸 Google 的 RL。我們測試另一種關係：**RL 不和 SA 對打，而是替 SA 找一個更好的起點**。RL 擅長快速給出整體不錯的配置，SA 擅長在連續座標上細修。
 
 ### 7.2 做法
+
+> **依據**：[1] PF22 的 SA 實作與參數。
 
 SA 一律用 PF22 原本的 `algorithms/simulated_annealing.optimize`：
 
@@ -529,6 +579,8 @@ SA 一律用 PF22 原本的 `algorithms/simulated_annealing.optimize`：
 
 ### 7.3 記錄
 
+> **依據**：[2] SA 結果違反間距的實測。
+
 - SA 最終的快速成本、完整成本、是否違反間距、最小間距。
 - 最佳成本隨 SA 步數的曲線（history）。
 - 「達到 Greedy 起點 SA 最終平均成本所需的步數」。
@@ -538,6 +590,8 @@ SA 一律用 PF22 原本的 `algorithms/simulated_annealing.optimize`：
 ---
 
 ## 8. Baselines
+
+> **依據**：[1][2] PF22 的 Greedy、SA、GA、Tabu 與 baseline 檢查；[41] 隨機抽樣取最好的基準。
 
 | 方法 | 設定 | 合法性 |
 |---|---|---|
@@ -556,6 +610,8 @@ SA 一律用 PF22 原本的 `algorithms/simulated_annealing.optimize`：
 
 ### 9.1 指標
 
+> **依據**：[1] 成本分項；[7] 同時報告執行時間與評估次數。
+
 | 指標 | 說明 |
 |---|---|
 | **快速成本**（主要） | 越低越好；只對完成的擺法計算 |
@@ -567,6 +623,8 @@ SA 一律用 PF22 原本的 `algorithms/simulated_annealing.optimize`：
 | 評估次數 | 計算了幾個完整擺法的成本（訓練中的局也算） |
 
 ### 9.2 評估流程
+
+> **依據**：[45] 學習曲線與多 seed 的報告方式；[41] best-of-K；[7] 連訓練成本一起算的預算比較。
 
 **E1 學習曲線。** 訓練中每 25,000 環境步評估一次：
 
@@ -603,10 +661,14 @@ SA 一律用 PF22 原本的 `algorithms/simulated_annealing.optimize`：
 
 ### 9.3 統計方式
 
+> **依據**：[45] seed 數量與變異對結論的影響；[46] seed 很少時的報告方式。
+
 - 每個設定訓練 3 個 seed（0、1、2），報告平均 ± 標準差，也列出每個 seed 的數字。
 - 樣本只有 3 個，不做顯著性檢定。只有「3 個 seed 全都比對手好」時才寫「較好」，否則寫「差不多」或「不一致」。
 
 ### 9.4 要產出的圖表
+
+> **依據**：[45][46] 結果呈現方式。
 
 1. 學習曲線：PPO vs DQN，H = 0 / 1（E1）。
 2. 同預算曲線：橫軸 K（對數），縱軸最佳快速成本（E3）。
@@ -621,6 +683,8 @@ SA 一律用 PF22 原本的 `algorithms/simulated_annealing.optimize`：
 
 ### 10.1 試跑（正式實驗前必做）
 
+> **依據**：[45] 調參和測試要用不同的 seed；[15] 超參數敏感度。
+
 | 編號 | 內容 | 通過條件 / 產出 |
 |---|---|---|
 | P0 | `pytest experiments/tests` | 全部通過 |
@@ -634,6 +698,8 @@ SA 一律用 PF22 原本的 `algorithms/simulated_annealing.optimize`：
 **總步數的決定規則**：PPO 和 DQN 用相同的環境步數。選「讓較慢的那個演算法單次訓練 ≤ 75 分鐘」的最大值，上限 500,000 步。DQN 每一步要做的網路計算大約是 PPO 的 3 倍，所以通常由 DQN 決定。
 
 ### 10.2 正式實驗（S = 1000）
+
+> **依據**：[45] 每個設定跑多個 seed。
 
 | 組別 | 演算法 | H | seeds | 次數 | 優先度 |
 |---|---|---|---|---:|---|
@@ -653,6 +719,8 @@ SA 一律用 PF22 原本的 `algorithms/simulated_annealing.optimize`：
 
 ### 11.1 軟體環境
 
+> **依據**：[29] SB3 的版本與介面。
+
 - Python 3.12（macOS arm64 上測過）。
 - 主要套件版本：numpy 2.5.5、torch 2.15.0、gymnasium 1.4.0、stable-baselines3 2.9.2、sb3-contrib 2.9.2、matplotlib 3.11.2、pytest 9.2.0（見 `requirements.txt`）。
 - PF22 程式：submodule `third_party/PF22_GNN_CPU`，commit `f35bdb4`。
@@ -667,6 +735,8 @@ python experiments/baseline_check.py | tee experiments/results/baseline_check/lo
 ```
 
 ### 11.2 Seed 規則
+
+> **依據**：[47] PyTorch 的可重現性說明；[45] seed 對結果的影響。
 
 | 用途 | seed |
 |---|---|
@@ -740,21 +810,54 @@ experiments/
 
 ## 14. 參考文獻
 
-- Mirhoseini et al., "A graph placement methodology for fast chip design," *Nature* 2021.（Google 的 RL 擺放；policy + value 網路）
-- Lai, Mu, Luo, "MaskPlace: Fast Chip Placement via Reinforced Visual Representation Learning," NeurIPS 2022, arXiv:2211.13382.（position / wire / view mask、每步 reward）
-- Shi et al., "Macro Placement by Wire-Mask-Guided Black-Box Optimization," NeurIPS 2023, arXiv:2306.16844.
-- Geng et al., "Reinforcement Learning within Tree Search for Fast Macro Placement," ICML 2024.（EfficientPlace）
-- Cheng, Kahng, Kundu, Wang, Wang, "Assessment of Reinforcement Learning for Macro Placement," ISPD 2023, arXiv:2302.11014.
-- Schulman et al., "Proximal Policy Optimization Algorithms," arXiv:1707.06347, 2017.
-- Schulman et al., "High-Dimensional Continuous Control Using Generalized Advantage Estimation," ICLR 2016.（GAE）
-- Huang, Ontañón, "A Closer Look at Invalid Action Masking in Policy Gradient Algorithms," FLAIRS 2022.（MaskablePPO 的依據）
-- Mnih et al., "Human-level control through deep reinforcement learning," *Nature* 2015.（DQN）
-- van Hasselt, Guez, Silver, "Deep Reinforcement Learning with Double Q-learning," AAAI 2016.
-- Wang et al., "Dueling Network Architectures for Deep Reinforcement Learning," ICML 2016.
-- Ng, Harada, Russell, "Policy invariance under reward transformations," ICML 1999.（reward shaping）
-- Liu et al., "An intriguing failing of convolutional neural networks and the CoordConv solution," NeurIPS 2018.
-- Wu, "Accelerating Self-Play Learning in Go," arXiv:1902.10565, 2019.（KataGo；global pooling、人工輸入特徵）
-- Silver et al., "Mastering the game of Go with deep neural networks and tree search," *Nature* 2016.（AlphaGo）
-- Silver et al., "Mastering the game of Go without human knowledge," *Nature* 2017.（AlphaGo Zero）
+每一節標題下的「依據」編號對應下表。
 
-> 引用前要再查證的細節：Google 2021 使用 PPO、MaskPlace 使用 PPO、AlphaGo 輸入特徵的具體清單。
+1. PF22 technical report (2026-11-13, shared within the group) and code: SpeedTomy/PF22_GNN_CPU, commit `f35bdb4`. <https://github.com/SpeedTomy/PF22_GNN_CPU>
+2. Baseline check report of this repository: [`REPORT.md`](../REPORT.md).
+3. A. Mirhoseini, A. Goldie, et al., "A graph placement methodology for fast chip design," *Nature* 594, 207–212, 2021.
+4. Y. Lai, Y. Mu, P. Luo, "MaskPlace: Fast Chip Placement via Reinforced Visual Representation Learning," NeurIPS 2022. arXiv:2211.13382.
+5. Y. Shi, K. Xue, L. Song, C. Qian, "Macro Placement by Wire-Mask-Guided Black-Box Optimization," NeurIPS 2023. arXiv:2306.16844.
+6. Z. Geng et al., "Reinforcement Learning within Tree Search for Fast Macro Placement," ICML 2024 (PMLR 235).
+7. C.-K. Cheng, A. B. Kahng, S. Kundu, Y. Wang, Z. Wang, "Assessment of Reinforcement Learning for Macro Placement," ISPD 2023. arXiv:2302.11014.
+8. A. B. Kahng, J. Lienig, I. L. Markov, J. Hu, *VLSI Physical Design: From Graph Partitioning to Timing Closure*, Springer, 2011.
+9. P. Spindler, F. M. Johannes, "Fast and Accurate Routing Demand Estimation for Efficient Routability-driven Placement," DATE 2007.
+10. R. S. Sutton, A. G. Barto, *Reinforcement Learning: An Introduction*, 2nd ed., MIT Press, 2018.
+11. A. Y. Ng, D. Harada, S. Russell, "Policy invariance under reward transformations: Theory and application to reward shaping," ICML 1999.
+12. S. Huang, S. Ontañón, "A Closer Look at Invalid Action Masking in Policy Gradient Algorithms," FLAIRS 2022. arXiv:2006.14171.
+13. A. Kanervisto, C. Scheller, V. Hautamäki, "Action Space Shaping in Deep Reinforcement Learning," IEEE Conference on Games 2020.
+14. L. Engstrom et al., "Implementation Matters in Deep Policy Gradients: A Case Study on PPO and TRPO," ICLR 2020.
+15. M. Andrychowicz et al., "What Matters for On-Policy Deep Actor-Critic Methods? A Large-Scale Study," ICLR 2021.
+16. D. Silver et al., "Mastering the game of Go with deep neural networks and tree search," *Nature* 529, 2016.
+17. D. Silver et al., "Mastering the game of Go without human knowledge," *Nature* 550, 2017.
+18. D. J. Wu, "Accelerating Self-Play Learning in Go," arXiv:1902.10565, 2019.
+19. J. Long, E. Shelhamer, T. Darrell, "Fully Convolutional Networks for Semantic Segmentation," CVPR 2015.
+20. K. He, X. Zhang, S. Ren, J. Sun, "Deep Residual Learning for Image Recognition," CVPR 2016.
+21. R. Liu et al., "An intriguing failing of convolutional neural networks and the CoordConv solution," NeurIPS 2018.
+22. A. M. Saxe, J. L. McClelland, S. Ganguli, "Exact solutions to the nonlinear dynamics of learning in deep linear neural networks," ICLR 2014.
+23. R. J. Williams, "Simple statistical gradient-following algorithms for connectionist reinforcement learning," *Machine Learning* 8, 1992.
+24. R. S. Sutton, D. McAllester, S. Singh, Y. Mansour, "Policy Gradient Methods for Reinforcement Learning with Function Approximation," NeurIPS 1999.
+25. J. Schulman, P. Moritz, S. Levine, M. Jordan, P. Abbeel, "High-Dimensional Continuous Control Using Generalized Advantage Estimation," ICLR 2016.
+26. J. Schulman, F. Wolski, P. Dhariwal, A. Radford, O. Klimov, "Proximal Policy Optimization Algorithms," arXiv:1707.06347, 2017.
+27. V. Mnih et al., "Asynchronous Methods for Deep Reinforcement Learning," ICML 2016.
+28. S. Huang, R. F. J. Dossa, A. Raffin, A. Kanervisto, W. Wang, "The 37 Implementation Details of Proximal Policy Optimization," ICLR Blog Track, 2022.
+29. A. Raffin et al., "Stable-Baselines3: Reliable Reinforcement Learning Implementations," *JMLR* 22, 2021.
+30. C. J. C. H. Watkins, P. Dayan, "Q-learning," *Machine Learning* 8, 1992.
+31. L.-J. Lin, "Self-improving reactive agents based on reinforcement learning, planning and teaching," *Machine Learning* 8, 1992.
+32. V. Mnih et al., "Human-level control through deep reinforcement learning," *Nature* 518, 2015.
+33. H. van Hasselt, A. Guez, D. Silver, "Deep Reinforcement Learning with Double Q-learning," AAAI 2016.
+34. Z. Wang et al., "Dueling Network Architectures for Deep Reinforcement Learning," ICML 2016.
+35. D. P. Kingma, J. Ba, "Adam: A Method for Stochastic Optimization," ICLR 2015.
+36. T. Zahavy, M. Haroush, N. Merlis, D. J. Mankowitz, S. Mannor, "Learn What Not to Learn: Action Elimination with Deep Reinforcement Learning," NeurIPS 2018.
+37. M. Hessel et al., "Rainbow: Combining Improvements in Deep Reinforcement Learning," AAAI 2018.
+38. T. Schaul, J. Quan, I. Antonoglou, D. Silver, "Prioritized Experience Replay," ICLR 2016.
+39. O. Vinyals, M. Fortunato, N. Jaitly, "Pointer Networks," NeurIPS 2015.
+40. C. K. Joshi, T. Laurent, X. Bresson, "An Efficient Graph Convolutional Network Technique for the Travelling Salesman Problem," arXiv:1906.01227, 2019.
+41. W. Kool, H. van Hoof, M. Welling, "Attention, Learn to Solve Routing Problems!," ICLR 2019.
+42. S. Kirkpatrick, C. D. Gelatt, M. P. Vecchi, "Optimization by Simulated Annealing," *Science* 220, 1983.
+43. C. Sechen, A. Sangiovanni-Vincentelli, "The TimberWolf Placement and Routing Package," *IEEE Journal of Solid-State Circuits* 20, 1985.
+44. Y. Bengio, A. Lodi, A. Prouvost, "Machine learning for combinatorial optimization: A methodological tour d'horizon," *European Journal of Operational Research* 290, 2021.
+45. P. Henderson et al., "Deep Reinforcement Learning that Matters," AAAI 2018.
+46. R. Agarwal et al., "Deep Reinforcement Learning at the Edge of the Statistical Precipice," NeurIPS 2021.
+47. PyTorch documentation, "Reproducibility." <https://pytorch.org/docs/stable/notes/randomness.html>
+
+> 註：[3] 和 [4] 使用 PPO 的依據是間接的：[3] 的論文引用了 PPO，[4] 的官方程式用 `PPO2.py` 訓練。AlphaGo 輸入特徵的完整清單在 [16] 的 Extended Data Table 2，引用具體特徵前要再核對。
