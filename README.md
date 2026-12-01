@@ -9,6 +9,7 @@ commit `f35bdb4`. Everything new lives in `experiments/` and only imports the
 original code (design loader, cost function, Greedy, SA).
 
 **Results so far: see [REPORT.md](REPORT.md).**
+**Research plan (draft): [English](docs/research_plan_en.md) · [中文](docs/research_plan_zh.md).**
 
 ## Setup
 
@@ -57,4 +58,5 @@ cost** (HPWL + timing + preferred zone), normalised by the mean `mu` and std
 `sigma` of random placements: `(mu - cost) / sigma` at the end of a
 successful episode, or the same total split per step (`-Δcost / sigma`).
 If a macro has no legal cell left, the episode ends with a fixed return of −10.
-PPO (MaskablePPO) and a masked DQN are planned; their design is not frozen yet.
+A masked Double + Dueling DQN (main method, plus Q-value beam search) and
+MaskablePPO (reference) are planned; the full design is in the research plan.
