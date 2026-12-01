@@ -29,12 +29,22 @@ def _brute_force_legal(problem, k, placed, action):
     trial = dict(placed)
     trial[k] = problem.anchor(action)
     sub = problem.to_placement(trial)
-    rep = legality_report(problem.design, sub)
+    rep = legality_report(problem.design, sub, min_spacing=problem.min_spacing)
     # legality_report counts unplaced macros as "missing"; only constraints matter here.
-    return rep["overlap_area"] <= 1e-9 and rep["boundary_excess"] <= 1e-9 and rep["spacing_violations"] == 0
+    ok = rep["overlap_area"] <= 1e-9 and rep["boundary_excess"] <= 1e-9
+    if problem.min_spacing > 0:
+        ok = ok and rep["spacing_violations"] == 0
+    return ok
 
 
-def test_mask_matches_brute_force(problem):
+@pytest.fixture(scope="module", params=[(s, ms) for s in SIZES for ms in (10.0, 0.0)], ids=lambda p: f"{p[0]:g}-sp{p[1]:g}")
+def problem_any_spacing(request):
+    size, min_spacing = request.param
+    return GridProblem(load_design(size), min_spacing=min_spacing)
+
+
+def test_mask_matches_brute_force(problem_any_spacing):
+    problem = problem_any_spacing
     rng = np.random.default_rng(1)
     checked = 0
     for _ in range(4):

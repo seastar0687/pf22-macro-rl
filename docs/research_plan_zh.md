@@ -273,7 +273,7 @@ GlobalPoolBias(c):  g = concat(mean_hw(x), max_hw(x))  # (B, 2c)
 - 最大感受野：stem 加 8 層 3×3 卷積，一格能直接看到 19 × 19 的範圍，再加上兩次全域池化。
 - 參數量：c = 32 時約 9 萬，c = 64 時約 34 萬。
 - 初始化：隱藏層用 orthogonal 初始化，gain = √2；輸出層 gain 見各演算法。
-- 計算裝置：正式結果用 CPU 跑，比較容易重現；MPS（Mac GPU）可用來加速試跑，要在設定檔記錄。
+- 計算裝置：MPS（Mac GPU）。2026-12-01 在 Apple M4 上實測：batch 256 做一次 forward+backward，CPU 約 1.5–2.2 秒，MPS 約 66 ms；用 CPU 跑一次 500,000 步的 PPO 約要 5 小時。所以正式結果改用 MPS 跑，設定檔記錄裝置。要逐位元重現和跑測試時仍以 CPU 為準。
 
 兩個演算法怎麼用這兩個頭：
 

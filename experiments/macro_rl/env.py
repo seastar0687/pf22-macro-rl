@@ -47,6 +47,9 @@ class EnvConfig:
     # so failure must be clearly worse than any legal placement.
     failure_return: float = -10.0
     wire_channel: bool = False
+    # Minimum rectangle distance between macros (um). 10 = PF22 rule; 0 = only
+    # overlap is forbidden (the "relaxed" variant in the research plan).
+    min_spacing: float = 10.0
 
 
 def load_reward_norm(summary_json: Path, chip_size: float) -> Tuple[float, float]:
@@ -67,10 +70,18 @@ class MacroPlacementCore:
             raise ValueError(f"unknown reward_mode {config.reward_mode!r}")
         if config.reward_mu is None or config.reward_sigma is None or config.reward_sigma <= 0:
             raise ValueError("reward_mu and a positive reward_sigma are required (see baseline_check.py)")
+        if config.min_spacing < 0:
+            raise ValueError("min_spacing must be >= 0")
         self.config = config
-        self.problem = problem if problem is not None else GridProblem(load_design(config.chip_size), n=config.grid)
+        self.problem = (
+            problem
+            if problem is not None
+            else GridProblem(load_design(config.chip_size), n=config.grid, min_spacing=config.min_spacing)
+        )
         if self.problem.n != config.grid:
             raise ValueError("problem grid size does not match config.grid")
+        if abs(self.problem.min_spacing - config.min_spacing) > 1e-12:
+            raise ValueError("problem min_spacing does not match config.min_spacing")
         if abs(self.problem.W - config.chip_size) > 1e-9 or abs(self.problem.H - config.chip_size) > 1e-9:
             raise ValueError("problem chip size does not match config.chip_size")
         self.M = self.problem.num_macros

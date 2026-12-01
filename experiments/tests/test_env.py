@@ -146,6 +146,37 @@ def test_illegal_and_post_terminal_actions_raise():
         env.step(0)
 
 
+def test_min_spacing_zero_allows_touching_but_not_overlap():
+    strict = make_env(1000.0)
+    relaxed = MacroPlacementCore(
+        EnvConfig(chip_size=1000.0, reward_mu=MU, reward_sigma=SIGMA, min_spacing=0.0),
+        problem=GridProblem(load_design(1000.0), min_spacing=0.0),
+    )
+    rng = np.random.default_rng(11)
+    strict.reset()
+    relaxed.reset()
+    for _ in range(5):  # same random legal (strict) actions in both envs
+        a = int(rng.choice(np.flatnonzero(strict.action_masks())))
+        strict.step(a)
+        relaxed.step(a)
+    m_strict, m_relaxed = strict.action_masks(), relaxed.action_masks()
+    assert np.all(m_relaxed[m_strict])  # relaxing never removes a legal cell
+    assert m_relaxed.sum() > m_strict.sum()  # and here it adds some
+    # every relaxed-only cell is overlap-free and in bounds
+    for a in np.flatnonzero(m_relaxed & ~m_strict):
+        trial = dict(relaxed.placed)
+        trial[relaxed._k] = relaxed.problem.anchor(int(a))
+        rep = legality_report(relaxed.problem.design, relaxed.problem.to_placement(trial))
+        assert rep["overlap_area"] <= 1e-9 and rep["boundary_excess"] <= 1e-9
+
+
+def test_min_spacing_mismatch_rejected():
+    with pytest.raises(ValueError):
+        MacroPlacementCore(
+            EnvConfig(chip_size=1000.0, reward_mu=MU, reward_sigma=SIGMA, min_spacing=0.0), problem=PROBLEMS[1000.0]
+        )
+
+
 def test_config_validation():
     with pytest.raises(ValueError):
         MacroPlacementCore(EnvConfig(reward_mu=None, reward_sigma=1.0), problem=PROBLEMS[1000.0])

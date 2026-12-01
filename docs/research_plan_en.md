@@ -273,7 +273,7 @@ global head   global_head(F):  concat(mean_hw(F), max_hw(F)) → Linear(2c → 6
 - Maximum receptive field: the stem plus 8 conv layers of 3×3 lets a cell see a 19 × 19 neighbourhood directly, plus two rounds of global pooling.
 - Parameters: about 90k with c = 32, about 340k with c = 64.
 - Initialisation: orthogonal for hidden layers with gain √2; output-layer gains are given per algorithm.
-- Device: reported results are run on CPU, which reproduces more easily; MPS (Mac GPU) may be used to speed up pilots, and the device must be recorded in the config file.
+- Device: MPS (Mac GPU). Measured on 2026-12-01 on an Apple M4: one forward+backward pass on a batch of 256 takes about 1.5–2.2 s on CPU and about 66 ms on MPS, so a 500,000-step PPO run would take about 5 hours on CPU. Reported runs therefore use MPS, and the config file records the device. CPU remains the reference for bit-exact reproduction and for tests.
 
 How the two algorithms use the heads:
 

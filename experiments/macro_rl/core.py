@@ -143,6 +143,12 @@ class GridProblem:
             dy = np.maximum(np.maximum(by - (self.ys + h), self.ys - by2), 0.0)
             dist = np.sqrt(dy[:, None] ** 2 + dx[None, :] ** 2)
             legal &= dist >= self.min_spacing - SPACING_EPS
+            # Overlapping rectangles also have dist == 0, so with min_spacing == 0
+            # the check above would accept them; forbid positive-area overlap
+            # explicitly (touching edges stay legal).
+            over_x = (self.xs < bx2 - SPACING_EPS) & (self.xs + w > bx + SPACING_EPS)
+            over_y = (self.ys < by2 - SPACING_EPS) & (self.ys + h > by + SPACING_EPS)
+            legal &= ~(over_y[:, None] & over_x[None, :])
         return legal.reshape(-1)
 
     def footprint(self, k: int, x: float, y: float) -> np.ndarray:
