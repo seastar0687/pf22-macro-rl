@@ -28,6 +28,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
+import copy
 import json
 from pathlib import Path
 
@@ -115,6 +116,32 @@ class MacroPlacementCore:
     def action_masks(self) -> np.ndarray:
         """Legal actions for the current macro (sb3-contrib MaskablePPO hook)."""
         return self._mask.copy()
+
+    def clone(self) -> "MacroPlacementCore":
+        """Independent copy of the episode state (the problem is shared, it is read-only)."""
+        new = copy.copy(self)
+        new._placed = dict(self._placed)
+        new._layers = self._layers.copy()
+        new._mask = self._mask.copy()
+        new._delta = None if self._delta is None else self._delta.copy()
+        return new
+
+    @property
+    def episode_return(self) -> float:
+        """Reward handed out so far this episode (G_k in research plan 6.2)."""
+        return self._return
+
+    @property
+    def done(self) -> bool:
+        return self._done
+
+    def observation(self) -> Dict[str, np.ndarray]:
+        return self._obs()
+
+    @property
+    def current_delta(self) -> Optional[np.ndarray]:
+        """Fast-cost increase of every cell for the current macro (None if not computed)."""
+        return None if self._delta is None else self._delta.copy()
 
     def step(self, action: int):
         if self._done:

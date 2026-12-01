@@ -8,3 +8,6 @@
 __pycache__/
 .pytest_cache/
 .DS_Store
+
+# Run logs (contain local absolute paths)
+/experiments/results/logs/
