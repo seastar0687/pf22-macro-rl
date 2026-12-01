@@ -1,0 +1,10 @@
+# Local reference material (not ours to publish)
+/PF22.pdf
+/sources/
+/worklog.md
+
+# Environments and caches
+/.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store

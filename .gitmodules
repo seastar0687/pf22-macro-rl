@@ -1,0 +1,3 @@
+[submodule "third_party/PF22_GNN_CPU"]
+	path = third_party/PF22_GNN_CPU
+	url = https://github.com/SpeedTomy/PF22_GNN_CPU

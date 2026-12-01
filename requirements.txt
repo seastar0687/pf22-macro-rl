@@ -1,0 +1,11 @@
+# Tested with Python 3.12 on macOS arm64 (versions in comments).
+numpy>=1.26          # 2.5.5
+matplotlib>=3.8      # 3.11.2  (imported by the PF22 loader)
+pytest>=8            # 9.2.0
+
+# RL (only needed for the gymnasium wrapper and training)
+gymnasium>=1.0       # 1.4.0
+stable-baselines3>=2.3  # 2.9.2
+sb3-contrib>=2.3     # 2.9.2  (MaskablePPO)
+torch>=2.3           # 2.15.0
+tensorboard>=2.16    # 2.21.0
