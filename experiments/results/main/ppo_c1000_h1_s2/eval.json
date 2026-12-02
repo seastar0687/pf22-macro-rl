@@ -1,0 +1,54 @@
+{
+  "env_steps": 500736,
+  "train_seconds": 1953.8065130831674,
+  "eval_seconds": 7.258512541651726,
+  "steps_per_second": 257.2430784448669,
+  "train_episodes": 38512,
+  "deterministic": {
+    "success": true,
+    "fast_cost": 46.08551717292816,
+    "return": 3.267002096032422,
+    "actions": [
+      210,
+      273,
+      227,
+      333,
+      187,
+      271,
+      266,
+      225,
+      264,
+      268,
+      304,
+      203,
+      327
+    ]
+  },
+  "sampled": {
+    "episodes": 64,
+    "success_rate": 1.0,
+    "mean_return": 3.25982526503336,
+    "mean_fast_cost": 46.72312652898863,
+    "best_fast_cost": 45.487655138779296
+  },
+  "sampled_best_actions": {
+    "success": true,
+    "fast_cost": 45.487655138779296,
+    "return": 3.273731537404414,
+    "actions": [
+      210,
+      273,
+      227,
+      333,
+      187,
+      271,
+      266,
+      225,
+      264,
+      268,
+      305,
+      203,
+      327
+    ]
+  }
+}

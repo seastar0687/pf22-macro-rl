@@ -12,6 +12,7 @@ best placement's actions, its fast cost, full cost and legality, and the evaluat
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import sys
 import time
 from pathlib import Path
@@ -42,11 +43,15 @@ def parse_args(argv=None):
     # 0.02 -> 69.5, 0.05 -> 86.5, 0.1 -> 109.1  (2026-12-02)
     p.add_argument("--tau", type=float, default=0.02, help="DQN Boltzmann temperature")
     p.add_argument("--no-logp-beam", action="store_true", help="skip the optional PPO log-prob beam")
+    p.add_argument("--eval-chip", type=float, default=None, choices=[1000.0, 450.0],
+                   help="--run only: place on this chip instead of the training chip (zero-shot transfer)")
     p.add_argument("--device", default="cpu")
     p.add_argument("--out", type=Path, default=None, help="default: experiments/results/search/<name>")
     args = p.parse_args(argv)
     if min(args.budgets) < 1 or args.tau <= 0:
         p.error("budgets must be >= 1 and --tau > 0")
+    if args.eval_chip is not None and args.baseline:
+        p.error("--eval-chip only applies to --run (use --chip with --baseline)")
     args.budgets = sorted(set(args.budgets))
     return args
 
@@ -101,6 +106,13 @@ def main(argv=None) -> int:
     else:
         algo, config, problem, score_fn, run_cfg = load_run(args.run, args.device)
         name = run_cfg["run_id"]
+        if args.eval_chip is not None and args.eval_chip != config.chip_size:
+            # Zero-shot: same network on another chip. The reward scale (mu, sigma) stays the
+            # training one, so G and the network's Q-values remain in the same units.
+            config = dataclasses.replace(config, chip_size=args.eval_chip)
+            problem = GridProblem(load_design(config.chip_size), n=config.grid, min_spacing=config.min_spacing)
+            name = f"{name}_on_c{args.eval_chip:g}"
+            result["eval_chip"] = args.eval_chip
         run_path = Path(args.run).resolve()
         try:
             result["run"] = str(run_path.relative_to(PROJECT_ROOT))

@@ -1,0 +1,68 @@
+{
+  "algo": "ppo",
+  "run_id": "ppo_c1000_h1_s2",
+  "args": {
+    "chip": 1000.0,
+    "hint": 1,
+    "seed": 2,
+    "steps": 500000,
+    "exp": "main",
+    "n_envs": 8,
+    "width": 32,
+    "lr": 0.0003,
+    "min_spacing": 10.0,
+    "eval_every": 25000,
+    "eval_samples": 32,
+    "final_samples": 64,
+    "eval_seed": 1000,
+    "threads": 4,
+    "device": "mps",
+    "overwrite": true
+  },
+  "total_env_steps": 500736,
+  "env": {
+    "chip_size": 1000.0,
+    "grid": 20,
+    "reward_mode": "dense",
+    "reward_mu": 336.33494661769447,
+    "reward_sigma": 88.84274356519599,
+    "failure_return": -10.0,
+    "wire_channel": true,
+    "min_spacing": 10.0
+  },
+  "ppo": {
+    "n_steps": 128,
+    "batch_size": 256,
+    "n_epochs": 4,
+    "learning_rate": 0.0003,
+    "gamma": 1.0,
+    "gae_lambda": 0.95,
+    "clip_range": 0.2,
+    "ent_coef": 0.01,
+    "vf_coef": 0.5,
+    "max_grad_norm": 0.5,
+    "normalize_advantage": true
+  },
+  "network": {
+    "width": 32,
+    "num_blocks": 4,
+    "pool_after": [
+      2,
+      4
+    ],
+    "params": 92162
+  },
+  "reward_norm_source": "experiments/results/baseline_check/summary.json",
+  "environment": {
+    "python": "3.12.13",
+    "platform": "macOS-26.6.2-arm64-arm-64bit",
+    "numpy": "2.5.5",
+    "torch": "2.15.0",
+    "git_commit": "f42d5985b31f0307a8d5f65391694b5dd01f5aab",
+    "git_dirty": true,
+    "pf22_commit": "f35bdb4926799aec3836ec5fee4870f2ec762567",
+    "stable_baselines3": "2.9.2",
+    "sb3_contrib": "2.9.2",
+    "gymnasium": "1.4.0"
+  }
+}
