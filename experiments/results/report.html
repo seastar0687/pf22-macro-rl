@@ -1,0 +1,636 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PF22 Macro RL 實驗報告</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* Layout: a lab report — sticky contents rail on the left, one reading column, wide figures on white plates. */
+:root {
+  --bg: #f6f7f9;
+  --paper: #ffffff;
+  --ink: #14181f;
+  --ink-2: #4a5260;
+  --ink-3: #6b7383;
+  --rule: #dfe3ea;
+  --accent: #1f63c4;
+  --accent-soft: #e6eefb;
+  --ppo: #c8501f;
+  --good: #1a7f55;
+  --good-soft: #e3f4ec;
+  --warn: #9a6200;
+  --warn-soft: #fbf1dc;
+  --plate: #ffffff;
+  --font-head: "IBM Plex Sans", "Noto Sans TC", system-ui, sans-serif;
+  --font-body: "Noto Sans TC", "IBM Plex Sans", system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111419; --paper: #181c23; --ink: #e8ebf0; --ink-2: #b4bcc9; --ink-3: #8c95a5; --rule: #2b313c;
+    --accent: #6ea5f0; --accent-soft: #1b2a42; --ppo: #ef8a5c; --good: #5cc99a; --good-soft: #15302a;
+    --warn: #e2b04f; --warn-soft: #33290f; --plate: #ffffff; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111419; --paper: #181c23; --ink: #e8ebf0; --ink-2: #b4bcc9; --ink-3: #8c95a5; --rule: #2b313c;
+  --accent: #6ea5f0; --accent-soft: #1b2a42; --ppo: #ef8a5c; --good: #5cc99a; --good-soft: #15302a;
+  --warn: #e2b04f; --warn-soft: #33290f; --plate: #ffffff; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.75; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 40px 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; }
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; font-size: 14px; line-height: 1.5; }
+nav.toc .label { font-family: var(--font-head); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 10px; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+nav.toc a { color: var(--ink-2); text-decoration: none; display: block; padding: 2px 0 2px 10px; border-left: 2px solid var(--rule); }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--accent); border-left-color: var(--accent); outline: none; }
+main { min-width: 0; }
+header.top { padding-bottom: 28px; border-bottom: 1px solid var(--rule); margin-bottom: 8px; }
+.eyebrow { font-family: var(--font-mono); font-size: 13px; color: var(--ink-3); letter-spacing: .02em; }
+h1 { font-family: var(--font-head); font-size: clamp(28px, 4vw, 40px); line-height: 1.2; margin: 10px 0 14px; text-wrap: balance; font-weight: 700; }
+.lede { font-size: 18px; color: var(--ink-2); max-width: 46em; margin: 0; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 18px; font-size: 14px; color: var(--ink-3); }
+.meta b { color: var(--ink-2); font-weight: 500; }
+section { padding-top: 40px; scroll-margin-top: 16px; }
+h2 { font-family: var(--font-head); font-size: 26px; line-height: 1.3; margin: 0 0 16px; text-wrap: balance; display: flex; gap: 12px; align-items: baseline; }
+h2 .n { font-family: var(--font-mono); font-size: 15px; color: var(--accent); font-weight: 500; }
+h3 { font-family: var(--font-head); font-size: 19px; margin: 32px 0 10px; text-wrap: balance; }
+h4 { font-size: 16px; margin: 22px 0 6px; }
+p, li { max-width: 46em; }
+p { margin: 0 0 14px; }
+ul, ol { padding-left: 1.3em; margin: 0 0 14px; }
+li { margin-bottom: 6px; }
+a { color: var(--accent); }
+code, .mono { font-family: var(--font-mono); font-size: .88em; }
+code { background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+strong { font-weight: 700; }
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; margin: 24px 0 4px; }
+.finding { background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; padding: 16px 18px; }
+.finding .k { font-family: var(--font-mono); font-size: 12px; color: var(--accent); letter-spacing: .04em; }
+.finding .v { font-family: var(--font-head); font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; margin: 2px 0 4px; }
+.finding p { font-size: 14px; color: var(--ink-2); margin: 0; line-height: 1.6; }
+.formula { font-family: var(--font-mono); font-size: 15px; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 16px; margin: 10px 0 16px; overflow-x: auto; white-space: pre; line-height: 1.7; }
+.table-wrap { overflow-x: auto; margin: 10px 0 18px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 1.5; }
+th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--font-head); font-weight: 600; color: var(--ink-2); background: var(--bg); white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-size: 13px; white-space: nowrap; }
+td.best { color: var(--good); font-weight: 600; }
+caption { caption-side: bottom; text-align: left; padding: 8px 12px; font-size: 13px; color: var(--ink-3); }
+figure { margin: 18px 0 24px; }
+figure .plate { background: var(--plate); border: 1px solid var(--rule); border-radius: 8px; padding: 10px; overflow-x: auto; }
+figure img { display: block; width: 100%; min-width: 640px; height: auto; }
+figure.square img { min-width: 520px; }
+figcaption { font-size: 14px; color: var(--ink-2); margin-top: 8px; max-width: 52em; line-height: 1.6; }
+figcaption b { color: var(--ink); }
+.note { border-left: 3px solid var(--warn); background: var(--warn-soft); padding: 10px 14px; border-radius: 0 6px 6px 0; margin: 12px 0 18px; font-size: 15px; max-width: 46em; }
+.answer { border-left: 3px solid var(--good); background: var(--good-soft); padding: 10px 14px; border-radius: 0 6px 6px 0; margin: 12px 0 18px; font-size: 15px; max-width: 46em; }
+.answer p:last-child, .note p:last-child { margin-bottom: 0; }
+.tag { display: inline-block; font-family: var(--font-mono); font-size: 11.5px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--rule); color: var(--ink-2); vertical-align: 1px; white-space: nowrap; }
+.tag.fact { border-color: var(--good); color: var(--good); }
+.tag.inf { border-color: var(--warn); color: var(--warn); }
+.grid-demo { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 24px; align-items: start; }
+.grid-demo svg { width: 100%; max-width: 220px; height: auto; }
+pre.cmd { font-family: var(--font-mono); font-size: 13.5px; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 16px; overflow-x: auto; line-height: 1.6; margin: 8px 0 16px; }
+ol.refs { font-size: 14px; color: var(--ink-2); }
+ol.refs li { max-width: none; }
+@media (max-width: 900px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 24px 60px; }
+  nav.toc { position: static; margin-bottom: 20px; }
+  nav.toc ol { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .grid-demo { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+
+<div class="wrap">
+<nav class="toc" aria-label="目錄">
+  <div class="label">目錄</div>
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#background">1 研究背景</a></li>
+    <li><a href="#questions">2 研究問題</a></li>
+    <li><a href="#problem">3 問題定義</a></li>
+    <li><a href="#design">4 方法設計</a></li>
+    <li><a href="#experiments">5 實驗設計</a></li>
+    <li><a href="#setup">6 實驗環境與時長</a></li>
+    <li><a href="#results">7 結果</a></li>
+    <li><a href="#discussion">8 討論與限制</a></li>
+    <li><a href="#repro">9 重現方式</a></li>
+    <li><a href="#refs">參考文獻</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <div class="eyebrow">深度強化學習期末專題 · 實驗報告 · 2026-12-02</div>
+  <h1>用 DQN 與 PPO 擺放 PF22 CPU 的 13 個 macro</h1>
+  <p class="lede">這份報告整理到目前為止的全部實驗：為什麼做、怎麼設計、在什麼環境跑了多久、得到什麼結果。所有數字都來自 repo 裡的結果檔，圖由 <code>experiments/make_figures.py</code> 產生。</p>
+  <div class="meta">
+    <span><b>Repo</b> seastar0687/pf22-macro-rl</span>
+    <span><b>分支</b> feat/hard-rules-optimizers-figures</span>
+    <span><b>Commit</b> 42c39e5</span>
+    <span><b>PF22 程式</b> f35bdb4（未修改）</span>
+  </div>
+</header>
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>我們把 CPU macro placement 寫成「一次放一個 macro」的強化學習問題，用 DQN（主打）和 PPO（對照）各訓練 500,000 步，再加兩個延伸：用 Q 值做 beam search，以及把 RL 的擺法交給 PF22 的 SA、Tabu、GA 繼續最佳化。快速成本（fast cost）越低越好。</p>
+  <div class="summary">
+    <div class="finding"><div class="k">RQ1 · 學得起來嗎</div><div class="v">51.5 / 47.7</div><p>1000 µm 晶片上 DQN / PPO 不搜尋、擺一次的成本。3 個 seed 全部贏過不學習的格點 Greedy（67.7）和隨機擺放平均（336.3）。</p></div>
+    <div class="finding"><div class="k">RQ2 · Q 值搜尋</div><div class="v">46.8</div><p>DQN Q beam 在 B = 1024 的成本。每個預算都贏不學習的 cost beam（56.2）和 DQN 自己的 Boltzmann 抽樣（56.3）；和 PPO（46.4）差不多。</p></div>
+    <div class="finding"><div class="k">RQ3 · RL 當起點</div><div class="v">39.5</div><p>DQN 起點加 Tabu search、30,000 次評估：全部組合中最低。只用 3,000 次評估就到 40.6，跟 Greedy 加 SA 用 30,000 次（40.7）一樣。</p></div>
+    <div class="finding"><div class="k">RQ5 · 換晶片大小</div><div class="v">104.4 vs 173.6</div><p>450 µm 晶片上 PPO log-prob beam（B = 1024）：在 450 上訓練 vs 直接拿 1000 的模型來用。換晶片大小要重新訓練。</p></div>
+  </div>
+</section>
+
+<section id="background">
+  <h2><span class="n">1</span>研究背景</h2>
+  <h3>Macro placement 是什麼</h3>
+  <p>一顆晶片上有一些很大的功能區塊，叫做 macro，例如快取、ALU、記憶體控制器。macro placement 要決定每個 macro 擺在晶片的哪個位置。區塊之間有連線（net），擺得遠，連線就長，訊號延遲變大、耗電變多；擺得太擠又會塞車、過熱。這是晶片實體設計（physical design）裡很早、影響很大的一步，傳統上靠模擬退火（simulated annealing, SA）這類啟發式演算法和工程師的經驗完成。</p>
+  <h3>RL 在擺放問題上的發展</h3>
+  <ul>
+    <li><strong>Google 2021（Nature）</strong>：把擺放寫成序列決策，一次放一個 macro，用 policy gradient（PPO 一路）訓練 agent，宣稱幾小時內做出接近人類專家的擺法 [3]。</li>
+    <li><strong>MaskPlace（NeurIPS 2022）</strong>：把晶片看成圖片，用 CNN 讀格點圖，加上「哪裡合法」的 position mask 和「放哪裡線長增加多少」的 wire mask，每一步給 reward。我們的環境設計沿用這個思路 [4]。</li>
+    <li><strong>EfficientPlace（ICML 2024）</strong>：把 RL 放進樹搜尋裡，說明「學到的策略加上搜尋」比單純照策略擺好 [6]。</li>
+    <li><strong>爭議：Cheng、Kahng 等人（ISPD 2023）</strong>：在公平的運算預算下重新比較，發現 SA 並不輸 Google 的 RL [7]。所以我們在所有比較裡都盡量對齊「評估了幾個擺法」這個預算。</li>
+  </ul>
+  <h3>PF22 這個 benchmark</h3>
+  <p>PF22 是一個合成的 13-macro CPU 設計，附 Greedy、SA、GA、Tabu 四種傳統演算法和一套成本函數 [1]。它的程式以 git submodule 固定在 commit <code>f35bdb4</code>，我們只讀取、呼叫，沒有修改。開始做 RL 之前的 baseline 檢查 [2] 發現兩件事，影響了整個設計：</p>
+  <ol>
+    <li>PF22 把「macro 間距 ≥ 10 µm」當成很輕的懲罰，所以 PF22 自己的 Greedy 和 SA 結果都違反這條規則（例如 Greedy 最近只有 5.8 µm）。</li>
+    <li>完整成本裡塞車項佔 75–94%，它獎勵把 macro 分散，和縮短連線的方向相反。所以我們優化的是快速成本，完整成本只報告。</li>
+  </ol>
+</section>
+
+<section id="questions">
+  <h2><span class="n">2</span>研究問題</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>編號</th><th>問題</th><th>對應實驗</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">RQ1</td><td>DQN 和 PPO 能不能學到比「同規則隨機擺放」和「只看眼前一步的格點 Greedy」更好的擺法？兩者誰好？</td><td>E1、E2</td></tr>
+      <tr><td class="mono">RQ2</td><td>在相同的評估預算下，DQN 的 Q 值 beam search 比隨機搜尋、不學習的 cost beam、PPO 抽樣好多少？</td><td>E3</td></tr>
+      <tr><td class="mono">RQ3</td><td>RL 的擺法當 SA（以及 Tabu、GA）的起點，最後結果和收斂速度是否勝過 Greedy 起點？</td><td>E5</td></tr>
+      <tr><td class="mono">RQ4</td><td>給 agent「連線提示」圖層（MaskPlace 的 wire mask）對兩種演算法的影響有多大？</td><td>E6</td></tr>
+      <tr><td class="mono">RQ5</td><td>換到更擠的 450 µm 晶片還學得起來嗎？在 1000 µm 訓練的模型能不能直接用在 450 µm（zero-shot）？</td><td>E7</td></tr>
+    </tbody>
+  </table></div>
+  <p>RQ1–RQ4 來自研究計畫；RQ5 是後來加做的泛化測試。</p>
+</section>
+
+<section id="problem">
+  <h2><span class="n">3</span>問題定義</h2>
+  <h3>資料</h3>
+  <p>PF22 的 <code>cpu_macro_13</code>：13 個 macro，總面積 101,950 µm²；40 條 net，每條只連兩個 macro，各有權重 weight（1.68–6.12）和關鍵度 criticality（1.0–2.5）。晶片是正方形，邊長 S：</p>
+  <ul>
+    <li><strong>主實驗 S = 1000 µm</strong>：PF22 預設，macro 只佔晶片面積的 10.2%，很空。</li>
+    <li><strong>延伸 S = 450 µm</strong>：佔 50.3%，很擠。隨機擺放有 43% 的局會在中途找不到合法位置。</li>
+  </ul>
+  <div class="table-wrap"><table>
+    <thead><tr><th class="num">順序</th><th>Macro</th><th>類型</th><th class="num">寬 × 高 (µm)</th><th class="num">net 數</th><th>偏好區域 (S = 1000)</th></tr></thead>
+    <tbody>
+      <tr><td class="num">0</td><td>L2_cache_bank</td><td>memory</td><td class="num">180 × 130</td><td class="num">4</td><td class="mono">(600, 450, 950, 850)</td></tr>
+      <tr><td class="num">1</td><td>Memory_controller</td><td>io_memory</td><td class="num">120 × 100</td><td class="num">4</td><td class="mono">(700, 250, 980, 650)</td></tr>
+      <tr><td class="num">2</td><td>L1_cache_bank</td><td>memory</td><td class="num">120 × 90</td><td class="num">6</td><td class="mono">(500, 400, 850, 750)</td></tr>
+      <tr><td class="num">3</td><td>IO_block</td><td>io</td><td class="num">130 × 80</td><td class="num">3</td><td class="mono">(800, 50, 990, 950)</td></tr>
+      <tr><td class="num">4</td><td>MMU</td><td>memory</td><td class="num">95 × 75</td><td class="num">5</td><td class="mono">(500, 300, 800, 650)</td></tr>
+      <tr><td class="num">5</td><td>NoC_router</td><td>interconnect</td><td class="num">80 × 80</td><td class="num">5</td><td class="mono">(450, 350, 750, 700)</td></tr>
+      <tr><td class="num">6</td><td>ALU_cluster</td><td>compute</td><td class="num">90 × 70</td><td class="num">6</td><td class="mono">(300, 350, 600, 650)</td></tr>
+      <tr><td class="num">7</td><td>FPU_unit</td><td>compute</td><td class="num">85 × 65</td><td class="num">5</td><td class="mono">(300, 250, 650, 600)</td></tr>
+      <tr><td class="num">8</td><td>Register_file</td><td>compute</td><td class="num">80 × 60</td><td class="num">7</td><td class="mono">(250, 350, 550, 700)</td></tr>
+      <tr><td class="num">9</td><td>LSU</td><td>memory</td><td class="num">75 × 60</td><td class="num">6</td><td class="mono">(450, 350, 750, 700)</td></tr>
+      <tr><td class="num">10</td><td>Control_unit</td><td>control</td><td class="num">70 × 55</td><td class="num">8</td><td class="mono">(200, 450, 550, 800)</td></tr>
+      <tr><td class="num">11</td><td>PMU</td><td>power</td><td class="num">70 × 55</td><td class="num">10</td><td class="mono">(20, 20, 300, 250)</td></tr>
+      <tr><td class="num">12</td><td>PLL</td><td>clock</td><td class="num">60 × 50</td><td class="num">11</td><td class="mono">(20, 750, 250, 980)</td></tr>
+    </tbody>
+    <caption>RL 每一局照這個順序放（面積由大到小）。偏好區域是 (x1, y1, x2, y2)，隨晶片大小等比例縮放。</caption>
+  </table></div>
+
+  <h3>合法性（硬性限制）</h3>
+  <p>一個擺法合法，要同時滿足：每個 macro 都在晶片內；任兩個 macro 不重疊；任兩個 macro 的矩形距離 ≥ 10 µm。矩形距離沿用 PF22 <code>spacing_cost</code> 的定義：<code>hypot(dx, dy)</code>，dx、dy 是兩個矩形在 x、y 方向的空隙。</p>
+
+  <h3>成本函數（越低越好）</h3>
+  <p>沿用 PF22 的 <code>CostFunction</code> 和預設權重。記 macro 中心為 (cx, cy)，net 兩端 a、b：</p>
+  <div class="formula">C_fast = 1·HPWL + 4·Timing + 150·Zone
+
+HPWL   = Σ_net  w · d,          d = (|cx_a − cx_b| + |cy_a − cy_b|) / 2S
+Timing = Σ_net  crit · w · d²
+Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</div>
+  <ul>
+    <li><strong>HPWL</strong>（線長）：每條 net 兩端的曼哈頓距離，正規化後乘權重。</li>
+    <li><strong>Timing</strong>（時序代理）：距離平方再乘關鍵度，越關鍵、越遠的 net 罰越重。</li>
+    <li><strong>Zone</strong>：dz 是中心到偏好區域的距離；IO_block、PLL、PMU 另外要靠近晶片邊緣，over 是超過 0.2·S 的部分。</li>
+  </ul>
+  <p>擺法合法時，重疊、出界、間距懲罰都是 0，快速成本就等於上式。完整成本再加上 800·Congestion + 500·Thermal，只報告、不優化。快速成本依晶片大小正規化，<strong>1000 µm 和 450 µm 的數字不能直接互比</strong>。</p>
+</section>
+
+<section id="design">
+  <h2><span class="n">4</span>方法設計</h2>
+
+  <h3>4.1 把擺放寫成 MDP</h3>
+  <div class="grid-demo">
+    <div>
+      <ul>
+        <li><strong>格點</strong>：晶片切成 20 × 20 格。S = 1000 時每格 50 µm，S = 450 時每格 22.5 µm。</li>
+        <li><strong>一局</strong>：13 步，第 k 步放順序 k 的 macro，選一個格子當它的左下角。</li>
+        <li><strong>Action</strong>：<code>a ∈ {0…399}</code>，<code>row, col = divmod(a, 20)</code>，左下角 = (col·S/20, row·S/20)。</li>
+        <li><strong>Action mask</strong>：只有「不出界、和每個已放 macro 距離 ≥ 10 µm」的格子能選。所以 RL 做出來的每個完成擺法都合法。</li>
+        <li><strong>State</strong>：前 k 個 macro 的位置。轉移是確定性的，環境沒有隨機性。</li>
+        <li><strong>失敗</strong>：下一個 macro 已經沒有合法格子時，這局結束，總分固定 −10。</li>
+      </ul>
+    </div>
+    <svg viewBox="0 0 220 236" role="img" aria-label="20 乘 20 格點示意：已放的 macro、合法格子與不合法格子">
+      <defs><pattern id="g" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="var(--rule)" stroke-width="0.8"/></pattern></defs>
+      <rect x="10" y="10" width="200" height="200" fill="var(--paper)"/>
+      <rect x="10" y="10" width="200" height="200" fill="url(#g)"/>
+      <rect x="60" y="40" width="90" height="60" fill="var(--warn-soft)" stroke="var(--warn)"/>
+      <rect x="120" y="120" width="60" height="45" fill="var(--warn-soft)" stroke="var(--warn)"/>
+      <rect x="30" y="130" width="10" height="10" fill="var(--good)"/>
+      <rect x="40" y="130" width="10" height="10" fill="var(--good)"/>
+      <rect x="30" y="140" width="10" height="10" fill="var(--good)"/>
+      <rect x="40" y="140" width="10" height="10" fill="var(--accent)"/>
+      <rect x="10" y="10" width="200" height="200" fill="none" stroke="var(--ink-2)" stroke-width="1.5"/>
+      <text x="105" y="74" font-size="11" text-anchor="middle" fill="var(--ink)" font-family="IBM Plex Mono, monospace">L2</text>
+      <text x="150" y="146" font-size="11" text-anchor="middle" fill="var(--ink)" font-family="IBM Plex Mono, monospace">L1</text>
+      <text x="10" y="228" font-size="10.5" fill="var(--ink-2)" font-family="IBM Plex Mono, monospace">已放 macro · 合法格 · 選中</text>
+    </svg>
+  </div>
+
+  <h3>4.2 Reward</h3>
+  <p>C<sub>k</sub> 是放完前 k 個 macro 的「部分快速成本」（只算兩端都已放好的 net，加上已放 macro 的 Zone）。μ、σ 是 1,000 次隨機擺放的平均和標準差（1000 µm：336.33 / 88.84；450 µm：342.54 / 74.20）。</p>
+  <div class="formula">r_k = −(C_{k+1} − C_k) / σ  +  1[k = 12] · μ/σ          γ = 1
+Σ r_k = (μ − C_fast) / σ                                 失敗：總分 −10</div>
+  <p>每一步的 reward 就是「這一步讓成本增加多少」。這是 potential-based reward shaping，理論上不改變最佳策略 [11]，只讓學習變快。除以 σ 讓 reward 落在個位數；減掉 μ 讓「和隨機一樣好」的擺法總分是 0。</p>
+
+  <h3>4.3 Observation 與網路</h3>
+  <p>agent 每一步看到 (C, 20, 20) 的圖層：13 張「第 j 個 macro 佔了哪些格」、1 張合法格子，另外可選 1 張<strong>連線提示（wire hint）</strong>：目前 macro 放在每一格時快速成本會增加多少，縮放到 0–1。這張圖等於讓 agent 先看到每個選項這一步的 reward，概念同 MaskPlace 的 wire mask [4]。再加一個 15 維向量（目前第幾步的 one-hot、macro 的寬高）。</p>
+  <p>DQN 和 PPO 共用同一個 CNN 主體：</p>
+  <ul>
+    <li>輸入：圖層 + 向量展開成圖 + 2 張座標圖（CoordConv [21]，因為偏好區域和絕對位置有關），共 31 或 32 個 channel。</li>
+    <li>主體：stem 卷積 + 4 個 ResBlock（寬度 32），第 2、4 個之後接 GlobalPoolBias，把全局平均和最大值加回每一格，補 CNN 只看局部的缺點（KataGo 的做法 [18]）。</li>
+    <li>兩個輸出頭：「格子分數頭」輸出 400 個數（每格一個），「全局頭」輸出 64 維特徵。參數量 92,162。</li>
+  </ul>
+  <div class="table-wrap"><table>
+    <thead><tr><th></th><th>格子分數頭（400 個數）</th><th>全局頭（64 維）</th></tr></thead>
+    <tbody>
+      <tr><td>PPO</td><td>策略 logits，不合法格子設 −∞</td><td>接 Linear(64→1) 得到 V(s)</td></tr>
+      <tr><td>DQN（Dueling）</td><td>優勢 A(s, a)</td><td>接 Linear(64→1) 得到 V(s)；Q = V + A − 合法格子上的 A 平均</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>4.4 兩個 RL 演算法</h3>
+  <h4>PPO（對照）</h4>
+  <p>直接學「每一格被選的機率」π(a|s)。結果比預期好就提高那個選擇的機率，比預期差就降低；clip 機制限制每次更新不要離舊策略太遠 [26]。用 sb3-contrib 2.9.2 的 <code>MaskablePPO</code> 加自訂 policy。</p>
+  <h4>DQN（主打）</h4>
+  <p>學每一格的 Q 值：「放這格，之後都好好下，最後能拿幾分」。用 replay buffer 和 target network 穩定學習 [32]，加 Double DQN 降低高估 [33]、Dueling 架構把盤面好壞和格子高低分開學 [34]。SB3 的 DQN 不支援 action mask，所以自己寫，mask 套用在四個地方：ε 探索只抽合法格、選動作時不合法格設 −∞、算 target 時只在下一盤面的合法格取 argmax、Dueling 的平均只算合法格。擺放問題的主流論文多用 PPO，用 DQN 的很少，這是本專題主打它的原因。</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>超參數</th><th>PPO</th><th>DQN</th></tr></thead>
+    <tbody>
+      <tr><td>平行環境</td><td class="num">8</td><td class="num">8</td></tr>
+      <tr><td>總訓練步數</td><td class="num">500,000（約 38,500 局）</td><td class="num">500,000</td></tr>
+      <tr><td>學習率（Adam）</td><td class="num">3e-4</td><td class="num">1e-4</td></tr>
+      <tr><td>γ</td><td class="num">1.0（λ = 0.95）</td><td class="num">1.0</td></tr>
+      <tr><td>每輪 / 每次更新</td><td>n_steps 128、batch 256、4 epochs、clip 0.2</td><td>batch 64、每收集 8 筆更新 1 次</td></tr>
+      <tr><td>其他</td><td>ent_coef 0.01、vf_coef 0.5、grad norm 0.5</td><td>buffer 100k、warm-up 5k、ε 1→0.05（前 30%）、target 每 1,000 次同步、Huber loss</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>4.5 延伸 A：用模型搜尋（推論時）</h3>
+  <p>訓練完之後，擺放的方式有兩大類。<strong>抽樣 best-of-K</strong>：照模型的機率每一步抽一格，擺 K 次完整的擺法，最後挑最好的；擺的過程中不比較。<strong>Beam search</strong>：每一步同時保留 B 種最有希望的部分擺法往下走，每一步都會淘汰差的；B = 1 就等於每步選最好的一格。</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>方法</th><th>怎麼排序候選</th><th>用途</th></tr></thead>
+    <tbody>
+      <tr><td><strong>DQN Q beam</strong></td><td>G<sub>k</sub> + Q(s<sub>k</sub>, a)：已拿到的 reward 加上「選 a 之後還能拿幾分」的估計，等於整局總分的估計</td><td>主角</td></tr>
+      <tr><td>DQN Boltzmann best-of-K</td><td>照 exp(Q/τ) 的比例抽樣，τ = 0.02</td><td>分辨「是 beam 的功勞還是 Q 值的功勞」</td></tr>
+      <tr><td>PPO log-prob beam</td><td>到目前為止每步 log π 的總和</td><td>用 PPO 做同樣的搜尋</td></tr>
+      <tr><td>PPO sampling best-of-K</td><td>照 π 抽樣</td><td>PPO 的自然用法</td></tr>
+      <tr><td>Cost beam（不學習）</td><td>G<sub>k</sub> + r<sub>k</sub>(a)：只看到這一步為止的真實成本。B = 1 就是格點 Greedy</td><td>搜尋相同、不學習的對照</td></tr>
+      <tr><td>Random best-of-K</td><td>每步從合法格均勻抽</td><td>不學習、不搜尋的對照</td></tr>
+    </tbody>
+  </table></div>
+  <p>這六種形成兩組對照：「Q 值 vs 不學習」×「beam vs 抽樣」，可以分開看學習和搜尋各自的貢獻。預算 K = B 都是「算了幾個完整擺法的成本」。</p>
+
+  <h3>4.6 延伸 B：RL 擺法交給傳統最佳化</h3>
+  <p>PF22 的 SA 原本從 Greedy 出發，在連續座標上做小修改。我們不讓 RL 和 SA 對打，改成讓 RL 替 SA 找起點：RL 擅長很快給出整體不錯的配置，SA 擅長細修。後來也把 PF22 的 Tabu search 和 GA 加進來。三個演算法都是 PF22 原本的 <code>optimize</code>，沒改程式碼。</p>
+  <h4>硬性 10 µm 規則</h4>
+  <p>RL 用 mask 嚴格遵守 10 µm，PF22 的演算法只把它當輕懲罰，直接比不公平。所以我們加了 <code>macro_rl/hard_rules.py</code>：</p>
+  <ul>
+    <li><strong>hard Greedy</strong>：照 PF22 Greedy 的順序和評分，跳過距離 &lt; 10 µm 的候選位置。1000 µm 上最近距離 10.83 µm，成本 143.8（PF22 原版 132.6，但不合法）。</li>
+    <li><strong>HardSpacingCost</strong>：不合法的擺法成本為 +∞，SA、Tabu、GA 永遠不會保留它。</li>
+  </ul>
+  <h4>公平的預算</h4>
+  <p>三個演算法每一步評估的擺法數不同，所以預算一律換算成「成本評估次數」：SA 每次迭代 1 次、Tabu 每次迭代 30 個鄰居、GA 每代族群 40 個。兩種預算：3,000 和 30,000 次（PF22 SA 原本用 30,000）。移動幅度照晶片大小等比例縮放；GA 初始擾動 120 µm 是 PF22 寫死的，沒有縮放。</p>
+  <h4>五種起點</h4>
+  <div class="table-wrap"><table>
+    <thead><tr><th>起點</th><th>怎麼產生</th><th class="num">起點數 × seed</th></tr></thead>
+    <tbody>
+      <tr><td>S1 Greedy</td><td>hard Greedy</td><td class="num">1 × 3</td></tr>
+      <tr><td>S2 DQN</td><td>每個訓練 seed 的 Q beam，B = 64</td><td class="num">3 × 3</td></tr>
+      <tr><td>S3 PPO</td><td>每個訓練 seed 的 sampling best-of-64</td><td class="num">3 × 3</td></tr>
+      <tr><td>S4 Random</td><td>random best-of-64，3 組</td><td class="num">3 × 3</td></tr>
+      <tr><td>S5 Cost beam</td><td>不學習的 cost beam，B = 64</td><td class="num">1 × 3</td></tr>
+    </tbody>
+    <caption>S4、S5 是對照組：用來分辨「RL 的起點有幫助」，還是「任何不錯的起點都有幫助」。</caption>
+  </table></div>
+</section>
+
+<section id="experiments">
+  <h2><span class="n">5</span>實驗設計</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>編號</th><th>內容</th><th>設定</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">P1–P3</td><td>試跑：量速度、確認學得起來、選 τ</td><td>seed 100（只用來調參，正式結果不用）。τ 在 {0.02, 0.05, 0.1} 中選 0.02（best-of-64 平均 69.5 / 86.5 / 109.1）</td></tr>
+      <tr><td class="mono">E1</td><td>學習曲線</td><td>每 25,000 步，用目前模型擺一次（每步選最好的格），記錄快速成本</td></tr>
+      <tr><td class="mono">E2</td><td>最終擺放</td><td>訓練結束的模型（不挑中途最好的 checkpoint），擺一次</td></tr>
+      <tr><td class="mono">E3</td><td>同預算曲線</td><td>K = B ∈ {1, 4, 16, 64, 256, 1024}；有隨機性的方法用評估 seed 1000、1001、1002</td></tr>
+      <tr><td class="mono">E4</td><td>總預算帳</td><td>只看訓練後 vs 連訓練一起算</td></tr>
+      <tr><td class="mono">E5</td><td>RL → SA / Tabu / GA</td><td>5 種起點 × 3 演算法 × 2 預算 × 3 seed = 198 次，hard 規則；另跑 soft 規則（PF22 原版）對照</td></tr>
+      <tr><td class="mono">E6</td><td>連線提示的影響</td><td>1000 µm 上 hint 開（h1）/ 關（h0）各訓練 3 個 seed</td></tr>
+      <tr><td class="mono">E7</td><td>450 µm 晶片</td><td>DQN、PPO 在 450 上訓練（h1）；再把 1000 µm 的模型直接拿來擺 450（zero-shot，reward 尺度沿用訓練時的 μ、σ）</td></tr>
+    </tbody>
+  </table></div>
+  <h3>訓練了哪些模型</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>組別</th><th>演算法</th><th>晶片</th><th>hint</th><th>seeds</th><th class="num">次數</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">R1 / R2</td><td>DQN / PPO</td><td>1000 µm</td><td>開</td><td class="mono">0, 1, 2</td><td class="num">6</td></tr>
+      <tr><td class="mono">R3 / R4</td><td>DQN / PPO</td><td>1000 µm</td><td>關</td><td class="mono">0, 1, 2</td><td class="num">6</td></tr>
+      <tr><td class="mono">R5</td><td>DQN / PPO</td><td>450 µm</td><td>開</td><td class="mono">0, 1, 2</td><td class="num">6</td></tr>
+    </tbody>
+    <caption>共 18 次訓練，每次 500,000 環境步。</caption>
+  </table></div>
+  <h3>統計方式</h3>
+  <ul>
+    <li>每個設定 3 個訓練 seed，報告平均（必要時附標準差和每個 seed 的值）。</li>
+    <li>樣本只有 3 個，不做顯著性檢定。只有「3 個 seed 全都比對手好」才寫「較好」，否則寫「差不多」或「不一致」。</li>
+    <li>Seed 分工：訓練 0/1/2，調參 100，評估 1000–1002，SA/Tabu/GA 0/1/2。</li>
+  </ul>
+</section>
+
+<section id="setup">
+  <h2><span class="n">6</span>實驗環境與時長</h2>
+  <h3>環境</h3>
+  <div class="table-wrap"><table>
+    <tbody>
+      <tr><th>硬體</th><td>Apple M4（10 核心）、16 GB 記憶體；神經網路用 MPS（Mac GPU）</td></tr>
+      <tr><th>作業系統</th><td>macOS 26.6（arm64）</td></tr>
+      <tr><th>軟體</th><td class="mono">Python 3.12.13 · PyTorch 2.15.0 · NumPy 2.5.5 · Stable-Baselines3 / sb3-contrib 2.9.2 · Gymnasium 1.4.0 · Matplotlib 3.11.2</td></tr>
+      <tr><th>PF22 程式</th><td class="mono">SpeedTomy/PF22_GNN_CPU @ f35bdb4（submodule，未修改）</td></tr>
+      <tr><th>測試</th><td>76 項 pytest 全部通過（環境、mask、reward、DQN、PPO、搜尋、硬規則、SA/Tabu/GA）</td></tr>
+    </tbody>
+  </table></div>
+  <h3>時長</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>階段</th><th class="num">每次</th><th class="num">次數</th><th class="num">合計</th></tr></thead>
+    <tbody>
+      <tr><td>DQN 訓練（500k 步）</td><td class="num">43–65 分（130–195 步/秒）</td><td class="num">9</td><td class="num">約 7.7 小時</td></tr>
+      <tr><td>PPO 訓練（500k 步）</td><td class="num">23–33 分（257–368 步/秒）</td><td class="num">9</td><td class="num">約 3.9 小時</td></tr>
+      <tr><td>E3 搜尋（6 種預算、全部方法）</td><td class="num">約 12 秒（baseline 7–8 秒）</td><td class="num">26</td><td class="num">約 5 分</td></tr>
+      <tr><td>E5 SA / Tabu / GA（198 次一組）</td><td class="num">1000 µm 每組 19–24 分；450 µm 6 分</td><td class="num">5 組</td><td class="num">約 93 分</td></tr>
+    </tbody>
+    <caption>訓練兩個一起跑，所以 18 次訓練共 11.6 小時的運算約在 6 小時的實際時間內完成。表中時間是同時有其他工作在跑時量的；單獨跑一次 30,000 步的 hard SA 約 4.6 秒。</caption>
+  </table></div>
+</section>
+
+<section id="results">
+  <h2><span class="n">7</span>結果</h2>
+  <p>標記：<span class="tag fact">事實</span> 是結果檔直接顯示的；<span class="tag inf">推論</span> 是我們的解讀，沒有另外驗證。</p>
+
+  <h3>7.1 學習曲線（E1）</h3>
+  <figure>
+    <div class="plate"><img src="figures/fig1_learning_curves.png" width="2723" height="934" alt="三張學習曲線：1000 µm hint 開、hint 關、450 µm hint 開，DQN 與 PPO 的成本隨訓練步數下降" loading="lazy"></div>
+    <figcaption><b>圖 1.</b> 模型不搜尋、擺一次的快速成本隨訓練步數的變化。線是 3 個 seed 的平均，色帶是最小到最大。綠色虛線是不學習的格點 Greedy（cost beam B = 1）。</figcaption>
+  </figure>
+  <ul>
+    <li><span class="tag fact">事實</span> PPO 在 1000 µm 上 50k 步內就降到 70 以下；DQN 要大約 200k 步。DQN 前 30% 步數在做 ε 從 1 降到 0.05 的探索，這段時間成本下降較慢。</li>
+    <li><span class="tag fact">事實</span> 1000 µm 上兩者 300k 步後大致平穩；450 µm 上 PPO 前 100k 步的成本比隨機還高，之後快速下降。</li>
+    <li><span class="tag fact">事實</span> 1000 µm hint 關的 PPO 在 250k 和 425–450k 步有一個 seed 突然變差，之後又回來。</li>
+  </ul>
+
+  <h3>7.2 最終擺放與 baseline（E2，RQ1）</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>方法（1000 µm）</th><th class="num">快速成本</th><th>每個 seed</th><th>合法</th></tr></thead>
+    <tbody>
+      <tr><td>隨機擺放，1,000 局平均</td><td class="num">336.3</td><td class="mono">σ = 88.8</td><td>是</td></tr>
+      <tr><td>hard Greedy（我們的硬規則版）</td><td class="num">143.8</td><td>—</td><td>是</td></tr>
+      <tr><td>PF22 Greedy（原版）</td><td class="num">132.6</td><td>—</td><td>否（最近 5.8 µm）</td></tr>
+      <tr><td>格點 Greedy（cost beam B = 1）</td><td class="num">67.7</td><td>—</td><td>是</td></tr>
+      <tr><td>DQN，hint 開</td><td class="num">51.5</td><td class="mono">51.1 · 53.2 · 50.2</td><td>是</td></tr>
+      <tr><td>PPO，hint 開</td><td class="num best">47.7</td><td class="mono">52.3 · 44.8 · 46.1</td><td>是</td></tr>
+      <tr><td>PF22 SA，Greedy 起點，30k 步（原版）</td><td class="num">42.0</td><td>3 seed 平均</td><td>否</td></tr>
+    </tbody>
+  </table></div>
+  <div class="answer">
+    <p><b>RQ1 回答</b> <span class="tag fact">事實</span> 兩種 RL 的 3 個 seed 都贏過隨機擺放和所有 Greedy。PPO 平均較低（47.7 vs 51.5），但 seed 0 是 DQN 比較好，照我們的規則算「差不多」。不搜尋的 RL 還沒追上 SA（42.0），但 SA 用了 30,000 次評估，而且結果不合法。</p>
+  </div>
+
+  <h3>7.3 同預算搜尋（E3，RQ2）</h3>
+  <figure>
+    <div class="plate"><img src="figures/fig2_budget_curves.png" width="2906" height="1101" alt="三張預算曲線：1000 µm、450 µm、450 µm zero-shot，各方法的最佳成本隨嘗試的擺法數下降" loading="lazy"></div>
+    <figcaption><b>圖 2.</b> 嘗試的擺法數（B 或 K，對數軸）與找到的最佳成本。第 1 張的 y 軸放大過，random 的線在軸外（306.2 → 151.9）。空心點表示有部分 run 撞到死路，平均只算完成的。第 2、3 張用同一個 y 軸。</figcaption>
+  </figure>
+  <div class="table-wrap"><table>
+    <thead><tr><th>方法（1000 µm）</th><th class="num">B/K = 1</th><th class="num">16</th><th class="num">64</th><th class="num">1024</th></tr></thead>
+    <tbody>
+      <tr><td>DQN Q beam</td><td class="num">51.5</td><td class="num">49.8</td><td class="num">48.3</td><td class="num">46.8</td></tr>
+      <tr><td>DQN Boltzmann best-of-K</td><td class="num">84.3</td><td class="num">66.6</td><td class="num">63.5</td><td class="num">56.3</td></tr>
+      <tr><td>PPO log-prob beam</td><td class="num">47.7</td><td class="num">47.2</td><td class="num">47.1</td><td class="num best">46.4</td></tr>
+      <tr><td>PPO sampling best-of-K</td><td class="num">48.0</td><td class="num">47.4</td><td class="num">47.1</td><td class="num">46.8</td></tr>
+      <tr><td>Cost beam（不學習）</td><td class="num">67.7</td><td class="num">66.2</td><td class="num">59.3</td><td class="num">56.2</td></tr>
+      <tr><td>Random best-of-K</td><td class="num">306.2</td><td class="num">211.4</td><td class="num">191.9</td><td class="num">151.9</td></tr>
+    </tbody>
+    <caption>完整數字（含 B = 4、256 和 450 µm）在 figures/tables/budget_curves.md。全部 312 個 RL 擺法都合法。</caption>
+  </table></div>
+  <div class="answer">
+    <p><b>RQ2 回答</b> <span class="tag fact">事實</span> 在每個預算下，Q beam 都比 cost beam 和 DQN 自己的 Boltzmann 抽樣好。cost beam 不是預算越大越好（B = 4 的 71.2 比 B = 1 還差），Q beam 則隨預算穩定下降。PPO 的兩種用法和 Q beam 差不多，在小預算時略好。</p>
+    <p><span class="tag inf">推論</span> 2×2 對照顯示兩個因素都有貢獻：同樣是 beam，Q 值比真實的單步成本好（學習有用）；同樣用 DQN，beam 比抽樣好（搜尋方式有用）。</p>
+  </div>
+
+  <h3>7.4 連線提示的影響（E6，RQ4）</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>1000 µm</th><th class="num">hint 開</th><th class="num">hint 關</th><th>3 個 seed 是否都較好</th></tr></thead>
+    <tbody>
+      <tr><td>DQN 擺一次</td><td class="num">51.5</td><td class="num">54.4</td><td>否（seed 0：51.1 vs 50.2）</td></tr>
+      <tr><td>DQN Q beam B = 64</td><td class="num">48.3</td><td class="num">50.8</td><td>是（46.1/49.5/49.4 vs 48.2/53.0/51.2）</td></tr>
+      <tr><td>DQN Q beam B = 1024</td><td class="num">46.8</td><td class="num">48.8</td><td>是（45.5/47.8/47.2 vs 47.0/49.8/49.7）</td></tr>
+      <tr><td>PPO 擺一次</td><td class="num">47.7</td><td class="num">48.5</td><td>否</td></tr>
+      <tr><td>PPO log-prob beam B = 1024</td><td class="num">46.4</td><td class="num">46.5</td><td>否（50.4/43.6/45.0 vs 46.2/47.7/45.6）</td></tr>
+    </tbody>
+  </table></div>
+  <div class="answer">
+    <p><b>RQ4 回答</b> <span class="tag fact">事實</span> 提示讓 DQN 的 Q beam 穩定好 2–3 分（3 個 seed 都一致）；對 PPO 沒有一致的影響。兩種設定都學得起來，所以提示不是必要的。</p>
+  </div>
+
+  <h3>7.5 RL 擺法交給 SA、Tabu、GA（E5，RQ3）</h3>
+  <figure>
+    <div class="plate"><img src="figures/fig3_optimizers_c1000.png" width="2821" height="1066" alt="1000 µm：SA、Tabu、GA 從五種起點出發的起點、3k、30k 評估後的成本" loading="lazy"></div>
+    <figcaption><b>圖 3.</b> 1000 µm，hard 10 µm 規則。直線是起點，空心是 3,000 次評估後，實心是 30,000 次評估後（數字標在上面）。</figcaption>
+  </figure>
+  <div class="table-wrap"><table>
+    <thead><tr><th>起點（1000 µm）</th><th class="num">起點成本</th><th class="num">SA 3k</th><th class="num">SA 30k</th><th class="num">Tabu 3k</th><th class="num">Tabu 30k</th><th class="num">GA 30k</th></tr></thead>
+    <tbody>
+      <tr><td>S1 Greedy</td><td class="num">143.8</td><td class="num">67.5</td><td class="num">40.7</td><td class="num">101.3</td><td class="num">71.0</td><td class="num">101.1</td></tr>
+      <tr><td>S2 DQN Q beam</td><td class="num">48.3</td><td class="num">47.6</td><td class="num">43.1</td><td class="num">40.6</td><td class="num best">39.5</td><td class="num">45.0</td></tr>
+      <tr><td>S3 PPO sampling</td><td class="num">47.2</td><td class="num">45.7</td><td class="num">42.4</td><td class="num">40.6</td><td class="num">40.3</td><td class="num">44.2</td></tr>
+      <tr><td>S5 Cost beam</td><td class="num">59.3</td><td class="num">53.0</td><td class="num">42.7</td><td class="num">50.8</td><td class="num">45.7</td><td class="num">56.4</td></tr>
+      <tr><td>S4 Random</td><td class="num">191.9</td><td class="num">52.8</td><td class="num">42.3</td><td class="num">73.4</td><td class="num">45.3</td><td class="num">63.0</td></tr>
+    </tbody>
+    <caption>平均值；所有最後擺法都合法（198/198）。完整表含標準差在 figures/tables/optimizers_c1000.md。</caption>
+  </table></div>
+  <figure>
+    <div class="plate"><img src="figures/fig4_convergence_c1000.png" width="2710" height="1022" alt="1000 µm：最佳成本隨評估次數下降的收斂曲線，三個演算法、五種起點" loading="lazy"></div>
+    <figcaption><b>圖 4.</b> 1000 µm，30,000 次預算下，到目前為止的最佳成本隨評估次數的變化（x 軸對數；起點畫在 1）。</figcaption>
+  </figure>
+  <div class="answer">
+    <p><b>RQ3 回答（1000 µm）</b> <span class="tag fact">事實</span></p>
+    <ul>
+      <li><strong>全部組合中最好的是 DQN 起點 + Tabu</strong>（30k：39.5）。DQN 起點 + Tabu 只用 3,000 次評估就到 40.6，跟 Greedy + SA 用 30,000 次（40.7）一樣，評估次數少了 10 倍。這個比較不包含 RL 的訓練成本（見 7.8）。</li>
+      <li><strong>SA 到 30k 時幾乎不在乎起點</strong>（40.7–43.1），Greedy 起點平均反而最低。但在 3k 時 RL 起點明顯領先（45.7–47.6 vs 67.5）。</li>
+      <li><strong>Tabu 和 GA 很依賴起點</strong>：從 Greedy 出發到 30k 還停在 71.0、101.1。</li>
+      <li>RL 起點也贏過「不錯但不學習」的 cost beam 起點（Tabu 30k：39.5 vs 45.7），所以 RL 的貢獻不只是「隨便一個好起點」。</li>
+    </ul>
+    <p><span class="tag inf">推論</span> SA 一開始溫度高（10），會先把起點打散，所以好起點的優勢在長時間後消失；Tabu 只做局部移動，起點決定了它能到哪個區域。</p>
+  </div>
+
+  <h4>規則的影響：hard vs soft</h4>
+  <p><span class="tag fact">事實</span> 用 PF22 原版的 soft 規則（間距只是懲罰），SA 30k 從 PF22 Greedy 出發是 42.0，3 次全部不合法；改成 hard 規則後是 40.7，3 次全部合法。soft 規則下 Tabu 30k 的 33 個最後擺法全部不合法（hard 規則下 33 個全部合法）。所以在這顆晶片上，嚴格遵守 10 µm 不會讓成本變差。</p>
+
+  <h3>7.6 450 µm 晶片與 zero-shot（E7，RQ5）</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>方法（450 µm）</th><th class="num">B/K = 1</th><th class="num">16</th><th class="num">64</th><th class="num">1024</th></tr></thead>
+    <tbody>
+      <tr><td>DQN Q beam（450 訓練）</td><td class="num">119.3</td><td class="num">115.0</td><td class="num">111.7</td><td class="num">106.8</td></tr>
+      <tr><td>PPO log-prob beam（450 訓練）</td><td class="num">117.5</td><td class="num">109.3</td><td class="num">109.1</td><td class="num best">104.4</td></tr>
+      <tr><td>PPO sampling（450 訓練）</td><td class="num">119.3</td><td class="num">110.4</td><td class="num">108.8</td><td class="num">106.7</td></tr>
+      <tr><td>DQN Q beam（1000 訓練，zero-shot）</td><td class="num">242.0 *</td><td class="num">182.5</td><td class="num">145.7</td><td class="num">131.1</td></tr>
+      <tr><td>PPO log-prob beam（1000 訓練，zero-shot）</td><td class="num">241.9</td><td class="num">205.1</td><td class="num">198.9</td><td class="num">173.6</td></tr>
+      <tr><td>Cost beam（不學習）</td><td class="num">235.9</td><td class="num">132.3</td><td class="num">144.4</td><td class="num">112.8</td></tr>
+      <tr><td>Random best-of-K</td><td class="num">全部失敗</td><td class="num">244.8</td><td class="num">236.1</td><td class="num">205.8</td></tr>
+    </tbody>
+    <caption>* 3 個 seed 中有 1 個撞到死路，平均只算 2 個。hard Greedy 在 450 µm 是 323.5。</caption>
+  </table></div>
+  <div class="answer">
+    <p><b>RQ5 回答</b> <span class="tag fact">事實</span> 在 450 上訓練，6 個 run 全部學得起來，每個預算都贏 cost beam，但到 B = 1024 差距縮小（104.4 vs 112.8）。1000 µm 的模型直接拿來用，只跟不學習的 cost beam 差不多或更差，PPO 尤其差。</p>
+    <p><span class="tag inf">推論</span> 模型沒有學到能跨晶片大小使用的策略，換晶片要重新訓練。DQN 的 zero-shot 比 PPO 好（B = 1024：131.1 vs 173.6），可能因為 Q beam 的分數裡有一半是環境算的真實成本 G<sub>k</sub>，比較不受網路失準影響。這點沒有驗證。</p>
+  </div>
+  <figure>
+    <div class="plate"><img src="figures/fig3_optimizers_c450.png" width="2821" height="1066" alt="450 µm：SA、Tabu、GA 從五種起點出發的結果" loading="lazy"></div>
+    <figcaption><b>圖 5.</b> 450 µm，hard 規則，同圖 3 的畫法。</figcaption>
+  </figure>
+  <figure>
+    <div class="plate"><img src="figures/fig4_convergence_c450.png" width="2710" height="1022" alt="450 µm：收斂曲線" loading="lazy"></div>
+    <figcaption><b>圖 6.</b> 450 µm，30,000 次預算下的收斂曲線。y 軸上方被截斷，Greedy 的起點（323.5）在軸外。</figcaption>
+  </figure>
+  <ul>
+    <li><span class="tag fact">事實</span> 3k 評估時 RL 起點明顯領先：SA 98.0（PPO）vs 128.7（Greedy）；Tabu 93.5 vs 165.6。</li>
+    <li><span class="tag fact">事實</span> 30k 評估時最好的是 SA 從 cost beam 出發（84.2），其次 PPO 起點（87.7）和 Greedy（89.3）。單次最好的是 random 起點 + SA（78.3）。1000 µm 上「RL 起點 + Tabu 最好」的結論在 450 µm 不成立。</li>
+    <li><span class="tag fact">事實</span> Tabu 從 RL 起點出發約 93–98，遠好於從 Greedy（149.7）；GA 在兩顆晶片上都最弱。</li>
+    <li><span class="tag inf">推論</span> 比較穩的說法是：RL 起點讓最佳化在少量評估下就到好結果；預算夠大時，起點的影響變小，哪個組合最好要看晶片。GA 在 450 上偏弱，部分可能來自沒有縮放的 120 µm 初始擾動。</li>
+  </ul>
+
+  <h3>7.7 擺放結果</h3>
+  <figure class="square">
+    <div class="plate"><img src="figures/fig5_placements_c1000.png" width="2724" height="2053" alt="1000 µm 六種方法的擺放圖" loading="lazy"></div>
+    <figcaption><b>圖 7.</b> 1000 µm 的擺放。橘線是 net，越粗權重越高。右下兩張的最佳化結果是用記錄的起點、演算法、預算和 seed 重新跑出來的，成本和記錄一致。</figcaption>
+  </figure>
+  <p><span class="tag fact">事實</span> Greedy 把所有 macro 擠在右上角的偏好區域附近，連線很長；RL 和最佳化後的結果都把有連線的 macro 聚成一群，PMU、PLL 放在群組的左側（它們的偏好區域在晶片左下角和左上角），IO 和記憶體控制器放在右側。最佳單次結果是 DQN seed 2 起點 + Tabu（37.1）。</p>
+  <figure class="square">
+    <div class="plate"><img src="figures/fig5_placements_c450.png" width="2683" height="2053" alt="450 µm 六種方法的擺放圖" loading="lazy"></div>
+    <figcaption><b>圖 8.</b> 450 µm 的擺放。晶片很擠，最佳的擺法（random 起點 + SA，78.3）幾乎填滿中間區域。</figcaption>
+  </figure>
+
+  <h3>7.8 總預算帳（E4）</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>方法</th><th class="num">訓練時評估的擺法</th><th class="num">擺放時評估的擺法</th><th class="num">結果（1000 µm）</th></tr></thead>
+    <tbody>
+      <tr><td>Greedy + SA</td><td class="num">0</td><td class="num">30,000</td><td class="num">40.7</td></tr>
+      <tr><td>DQN Q beam B = 64</td><td class="num">≈ 38,500 局</td><td class="num">64</td><td class="num">48.3</td></tr>
+      <tr><td>DQN 起點 + Tabu 3k</td><td class="num">≈ 38,500 局</td><td class="num">64 + 3,000</td><td class="num">40.6</td></tr>
+      <tr><td>DQN 起點 + Tabu 30k</td><td class="num">≈ 38,500 局</td><td class="num">64 + 30,000</td><td class="num">39.5</td></tr>
+    </tbody>
+  </table></div>
+  <p><span class="tag fact">事實</span> 只看訓練後，RL 用很少的評估就有好結果；連訓練一起算，RL 用的評估比 SA 多，時間也多很多（約 25–65 分鐘 GPU 訓練，對比 SA 單次約 5 秒）。<span class="tag inf">推論</span> 在只擺一顆晶片的情況下，RL 的價值要看訓練能不能被很多次擺放分攤；7.6 顯示換晶片大小就要重新訓練，所以目前還不能分攤。這和 Cheng、Kahng 等人的批評一致。</p>
+</section>
+
+<section id="discussion">
+  <h2><span class="n">8</span>討論與限制</h2>
+  <ul>
+    <li><strong>只有一個設計、3 個 seed。</strong>結論都是針對 PF22 這顆 13-macro CPU，樣本小，所以只在 3 個 seed 一致時才說「較好」。</li>
+    <li><strong>只優化快速成本。</strong>完整成本由塞車主導，方向相反；本專題的結果在完整成本上不一定好。</li>
+    <li><strong>格點限制。</strong>RL 只能選 20 × 20 的格點，最佳化演算法在連續座標上移動，這是最佳化能再往下修的原因之一。</li>
+    <li><strong>不能跨晶片大小。</strong>zero-shot 結果很弱。</li>
+    <li><strong>時間量測有干擾。</strong>訓練和最佳化時常有其他工作同時在跑，時間只能當量級參考。</li>
+    <li><strong>GA 的參數。</strong>PF22 寫死 120 µm 的初始擾動，450 µm 上沒縮放，對 GA 可能不利。</li>
+  </ul>
+  <h3>之後可以做的延伸</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>延伸</th><th>成本</th><th>價值</th></tr></thead>
+    <tbody>
+      <tr><td>同時在 1000 和 450 上訓練（多晶片訓練）</td><td>中</td><td>直接回應 zero-shot 失敗，最接近 AlphaChip 的預訓練概念</td></tr>
+      <tr><td>RL 起點的 SA 降低初始溫度</td><td>低</td><td>驗證「高溫把好起點打散」的推論</td></tr>
+      <tr><td>τ 再往下調（0.01、0.005）</td><td>低</td><td>補上 τ 調參範圍的邊界</td></tr>
+      <tr><td>GNN 網路、24 macros、multi-agent RL</td><td>高</td><td>適合當未來方向</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="repro">
+  <h2><span class="n">9</span>重現方式</h2>
+  <p>環境照 <code>requirements.txt</code> 建好 <code>.venv</code>，並 <code>git submodule update --init</code> 取得 PF22 程式。依序執行：</p>
+  <pre class="cmd">.venv/bin/python -m pytest experiments/tests              # 76 項測試
+bash experiments/run_main.sh                               # R1–R4：1000 µm 的 12 次訓練
+bash experiments/run_r5.sh                                 # R5：450 µm 的 6 次訓練
+bash experiments/run_post.sh                               # E3 搜尋 + E5（1000 µm，hard/soft × hint）
+bash experiments/run_post_450.sh                           # 450 µm 搜尋、zero-shot、E5
+.venv/bin/python experiments/make_figures.py               # 圖和表 → experiments/results/figures/</pre>
+  <p>結果位置：<code>experiments/results/main/</code>（訓練）、<code>search/</code>（E3）、<code>sa_from_rl/</code>（E5）、<code>figures/</code>（圖與表）。腳本會跳過已經有輸出的步驟，可以中斷後重跑。</p>
+</section>
+
+<section id="refs">
+  <h2>參考文獻</h2>
+  <ol class="refs">
+    <li>PF22 technical report (2026-11-13) and code: SpeedTomy/PF22_GNN_CPU, commit f35bdb4.</li>
+    <li>Baseline check report of this repository: REPORT.md.</li>
+    <li>A. Mirhoseini, A. Goldie, et al., "A graph placement methodology for fast chip design," Nature 594, 2021.</li>
+    <li>Y. Lai, Y. Mu, P. Luo, "MaskPlace: Fast Chip Placement via Reinforced Visual Representation Learning," NeurIPS 2022.</li>
+    <li>Y. Shi, K. Xue, L. Song, C. Qian, "Macro Placement by Wire-Mask-Guided Black-Box Optimization," NeurIPS 2023.</li>
+    <li>Z. Geng et al., "Reinforcement Learning within Tree Search for Fast Macro Placement," ICML 2024.</li>
+    <li>C.-K. Cheng, A. B. Kahng, S. Kundu, Y. Wang, Z. Wang, "Assessment of Reinforcement Learning for Macro Placement," ISPD 2023.</li>
+    <li>A. B. Kahng, J. Lienig, I. L. Markov, J. Hu, VLSI Physical Design, Springer, 2011.</li>
+    <li>P. Spindler, F. M. Johannes, "Fast and Accurate Routing Demand Estimation," DATE 2007.</li>
+    <li>R. S. Sutton, A. G. Barto, Reinforcement Learning: An Introduction, 2nd ed., 2018.</li>
+    <li>A. Y. Ng, D. Harada, S. Russell, "Policy invariance under reward transformations," ICML 1999.</li>
+    <li>S. Huang, S. Ontañón, "A Closer Look at Invalid Action Masking in Policy Gradient Algorithms," FLAIRS 2022.</li>
+    <li>A. Kanervisto, C. Scheller, V. Hautamäki, "Action Space Shaping in Deep Reinforcement Learning," IEEE CoG 2020.</li>
+    <li>L. Engstrom et al., "Implementation Matters in Deep Policy Gradients," ICLR 2020.</li>
+    <li>M. Andrychowicz et al., "What Matters for On-Policy Deep Actor-Critic Methods?," ICLR 2021.</li>
+    <li>D. Silver et al., "Mastering the game of Go with deep neural networks and tree search," Nature 529, 2016.</li>
+    <li>D. Silver et al., "Mastering the game of Go without human knowledge," Nature 550, 2017.</li>
+    <li>D. J. Wu, "Accelerating Self-Play Learning in Go," arXiv:1902.10565, 2019.</li>
+    <li>J. Long, E. Shelhamer, T. Darrell, "Fully Convolutional Networks for Semantic Segmentation," CVPR 2015.</li>
+    <li>K. He, X. Zhang, S. Ren, J. Sun, "Deep Residual Learning for Image Recognition," CVPR 2016.</li>
+    <li>R. Liu et al., "An intriguing failing of convolutional neural networks and the CoordConv solution," NeurIPS 2018.</li>
+    <li>A. M. Saxe, J. L. McClelland, S. Ganguli, "Exact solutions to the nonlinear dynamics of learning in deep linear neural networks," ICLR 2014.</li>
+    <li>R. J. Williams, "Simple statistical gradient-following algorithms," Machine Learning 8, 1992.</li>
+    <li>R. S. Sutton et al., "Policy Gradient Methods for Reinforcement Learning with Function Approximation," NeurIPS 1999.</li>
+    <li>J. Schulman et al., "High-Dimensional Continuous Control Using Generalized Advantage Estimation," ICLR 2016.</li>
+    <li>J. Schulman et al., "Proximal Policy Optimization Algorithms," arXiv:1707.06347, 2017.</li>
+    <li>V. Mnih et al., "Asynchronous Methods for Deep Reinforcement Learning," ICML 2016.</li>
+    <li>S. Huang et al., "The 37 Implementation Details of Proximal Policy Optimization," ICLR Blog Track, 2022.</li>
+    <li>A. Raffin et al., "Stable-Baselines3," JMLR 22, 2021.</li>
+    <li>C. J. C. H. Watkins, P. Dayan, "Q-learning," Machine Learning 8, 1992.</li>
+    <li>L.-J. Lin, "Self-improving reactive agents based on reinforcement learning, planning and teaching," Machine Learning 8, 1992.</li>
+    <li>V. Mnih et al., "Human-level control through deep reinforcement learning," Nature 518, 2015.</li>
+    <li>H. van Hasselt, A. Guez, D. Silver, "Deep Reinforcement Learning with Double Q-learning," AAAI 2016.</li>
+    <li>Z. Wang et al., "Dueling Network Architectures for Deep Reinforcement Learning," ICML 2016.</li>
+  </ol>
+  <p style="font-size:13px;color:var(--ink-3)">編號與研究計畫（docs/research_plan_zh.md）的參考文獻一致；文中只引用了其中一部分。</p>
+</section>
+</main>
+</div>

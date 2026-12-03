@@ -8,8 +8,24 @@ The original pipeline is included **unchanged** as a git submodule pinned to
 commit `f35bdb4`. Everything new lives in `experiments/` and only imports the
 original code (design loader, cost function, Greedy, SA).
 
-**Results so far: see [REPORT.md](REPORT.md).**
-**Research plan (draft): [English](docs/research_plan_en.md) · [中文](docs/research_plan_zh.md).**
+**Experiment report (中文, all results and figures): download and open
+[docs/PF22_RL_experiment_report.html](docs/PF22_RL_experiment_report.html) in a browser**
+(GitHub shows only its source). Baseline check: [REPORT.md](REPORT.md).
+**Research plan: [English](docs/research_plan_en.md) · [中文](docs/research_plan_zh.md).**
+
+## Results in brief
+
+Fast cost on the 1000 µm chip, lower is better, mean of 3 training seeds. Every RL
+placement and every optimizer result below obeys the 10 µm spacing rule.
+
+| Question | Result |
+|---|---|
+| RQ1: does RL learn? | One placement, no search: DQN **51.5**, PPO **47.7**. Grid Greedy 67.7, random 336.3. |
+| RQ2: Q-value beam search | DQN Q beam, B = 1,024: **46.8**. No-learning cost beam 56.2, DQN Boltzmann best-of-1,024 56.3, PPO log-prob beam 46.4. |
+| RQ3: RL as the start for SA / Tabu / GA | DQN start + Tabu, 30k evaluations: **39.5**, the best of all. With 3k evaluations: 40.6, same as Greedy + SA with 30k (40.7). |
+| RQ5: 450 µm chip | Trained on 450: PPO log-prob beam **104.4** (cost beam 112.8). The 1000 µm model used as is (zero-shot): 173.6, so a new chip size needs retraining. |
+
+Figures and tables: `experiments/results/figures/`.
 
 ## Setup
 
@@ -27,8 +43,14 @@ To use another checkout of the PF22 code, set `PF22_DIR` to its
 ## Reproduce
 
 ```bash
-python -m pytest experiments/tests -q          # 27 tests, a few seconds
+python -m pytest experiments/tests -q          # 76 tests
 python experiments/baseline_check.py | tee experiments/results/baseline_check/log.txt   # about 45 s
+bash experiments/run_main.sh                    # 12 trainings on the 1000 um chip (about 25-65 min each)
+bash experiments/run_r5.sh                      # 6 trainings on the 450 um chip
+bash experiments/run_post.sh                    # beam search / best-of-K, then SA, Tabu and GA from each start
+bash experiments/run_post_450.sh                # the same on 450 um, plus zero-shot from the 1000 um models
+python experiments/make_figures.py              # figures and tables -> experiments/results/figures/
+python experiments/build_report.py              # single-file report -> docs/PF22_RL_experiment_report.html
 ```
 
 `baseline_check.py` writes `runs.csv` (one row per run) and `summary.json`
@@ -44,6 +66,11 @@ the same numbers apart from timings.
 | `experiments/macro_rl/env.py` | Sequential placement environment (numpy only), reward modes, observation |
 | `experiments/macro_rl/gym_env.py` | Gymnasium wrapper; exposes `action_masks()` for MaskablePPO |
 | `experiments/baseline_check.py` | Greedy, random grid placement and SA on two chip sizes |
+| `experiments/train_dqn.py`, `train_ppo.py` | Masked Double + Dueling DQN and MaskablePPO training |
+| `experiments/run_search.py` | Q beam, log-prob beam, best-of-K and the no-learning controls |
+| `experiments/run_sa_from_rl.py`, `macro_rl/hard_rules.py` | PF22's SA, Tabu and GA from each start, with the hard 10 µm rule |
+| `experiments/make_figures.py`, `build_report.py` | Figures, tables and the single-file report |
+| `experiments/results/report.html` | Report source (figures linked from `results/figures/`) |
 | `experiments/tests/` | Checks the mask against brute force, the incremental cost against the original cost, rewards, observations |
 | `experiments/results/baseline_check/` | Output of the run reported in REPORT.md |
 | `third_party/PF22_GNN_CPU/` | Original pipeline (submodule, read-only) |
@@ -59,4 +86,5 @@ cost** (HPWL + timing + preferred zone), normalised by the mean `mu` and std
 successful episode, or the same total split per step (`-Δcost / sigma`).
 If a macro has no legal cell left, the episode ends with a fixed return of −10.
 A masked Double + Dueling DQN (main method, plus Q-value beam search) and
-MaskablePPO (reference) are planned; the full design is in the research plan.
+MaskablePPO (reference) are trained on it; the full design is in the research
+plan and the experiment report.
