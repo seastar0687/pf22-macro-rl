@@ -23,6 +23,7 @@ placement and every optimizer result below obeys the 10 µm spacing rule.
 | RQ1: does RL learn? | One placement, no search: DQN **51.5**, PPO **47.7**. Grid Greedy 67.7, random 336.3. |
 | RQ2: Q-value beam search | DQN Q beam, B = 1,024: **46.8**. No-learning cost beam 56.2, DQN Boltzmann best-of-1,024 56.3, PPO log-prob beam 46.4. |
 | RQ3: RL as the start for SA / Tabu / GA | DQN start + Tabu, 30k evaluations: **39.5**, the best of all. With 3k evaluations: 40.6, same as Greedy + SA with 30k (40.7). |
+| Same-grid control: SA on the RL's 20 × 20 grid | Best 44.5 with 30k evaluations (RL beam: 46.4–46.8 with 1,024). With 3k: 54.7. The grid costs SA about 4 points (continuous SA: 40.7). |
 | RQ5: 450 µm chip | Trained on 450: PPO log-prob beam **104.4** (cost beam 112.8). The 1000 µm model used as is (zero-shot): 173.6, so a new chip size needs retraining. |
 
 Figures and tables: `experiments/results/figures/`.
@@ -43,12 +44,13 @@ To use another checkout of the PF22 code, set `PF22_DIR` to its
 ## Reproduce
 
 ```bash
-python -m pytest experiments/tests -q          # 76 tests
+python -m pytest experiments/tests -q          # 85 tests
 python experiments/baseline_check.py | tee experiments/results/baseline_check/log.txt   # about 45 s
 bash experiments/run_main.sh                    # 12 trainings on the 1000 um chip (about 25-65 min each)
 bash experiments/run_r5.sh                      # 6 trainings on the 450 um chip
 bash experiments/run_post.sh                    # beam search / best-of-K, then SA, Tabu and GA from each start
 bash experiments/run_post_450.sh                # the same on 450 um, plus zero-shot from the 1000 um models
+python experiments/run_grid_sa.py --chip 1000   # SA on the RL grid, same starts (and --chip 450)
 python experiments/make_figures.py              # figures and tables -> experiments/results/figures/
 python experiments/build_report.py              # single-file report -> docs/PF22_RL_experiment_report.html
 ```
@@ -69,6 +71,7 @@ the same numbers apart from timings.
 | `experiments/train_dqn.py`, `train_ppo.py` | Masked Double + Dueling DQN and MaskablePPO training |
 | `experiments/run_search.py` | Q beam, log-prob beam, best-of-K and the no-learning controls |
 | `experiments/run_sa_from_rl.py`, `macro_rl/hard_rules.py` | PF22's SA, Tabu and GA from each start, with the hard 10 µm rule |
+| `experiments/run_grid_sa.py`, `macro_rl/grid_sa.py` | PF22's SA moved onto the RL grid (same-resolution control) |
 | `experiments/make_figures.py`, `build_report.py` | Figures, tables and the single-file report |
 | `experiments/results/report.html` | Report source (figures linked from `results/figures/`) |
 | `experiments/tests/` | Checks the mask against brute force, the incremental cost against the original cost, rewards, observations |

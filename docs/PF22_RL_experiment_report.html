@@ -351,6 +351,7 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
       <tr><td class="mono">E3</td><td>同預算曲線</td><td>K = B ∈ {1, 4, 16, 64, 256, 1024}；有隨機性的方法用評估 seed 1000、1001、1002</td></tr>
       <tr><td class="mono">E4</td><td>總預算帳</td><td>只看訓練後 vs 連訓練一起算</td></tr>
       <tr><td class="mono">E5</td><td>RL → SA / Tabu / GA</td><td>5 種起點 × 3 演算法 × 2 預算 × 3 seed = 198 次，hard 規則；另跑 soft 規則（PF22 原版）對照</td></tr>
+      <tr><td class="mono">E5b</td><td>格點版 SA（同解析度對照）</td><td>6 種起點（格點 Greedy 取代 hard Greedy）× 2 預算 × 3 seed，每顆晶片 66 次，合法性 = RL action mask</td></tr>
       <tr><td class="mono">E6</td><td>連線提示的影響</td><td>1000 µm 上 hint 開（h1）/ 關（h0）各訓練 3 個 seed</td></tr>
       <tr><td class="mono">E7</td><td>450 µm 晶片</td><td>DQN、PPO 在 450 上訓練（h1）；再把 1000 µm 的模型直接拿來擺 450（zero-shot，reward 尺度沿用訓練時的 μ、σ）</td></tr>
     </tbody>
@@ -382,7 +383,7 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
       <tr><th>作業系統</th><td>macOS 26.6（arm64）</td></tr>
       <tr><th>軟體</th><td class="mono">Python 3.12.13 · PyTorch 2.15.0 · NumPy 2.5.5 · Stable-Baselines3 / sb3-contrib 2.9.2 · Gymnasium 1.4.0 · Matplotlib 3.11.2</td></tr>
       <tr><th>PF22 程式</th><td class="mono">SpeedTomy/PF22_GNN_CPU @ f35bdb4（submodule，未修改）</td></tr>
-      <tr><th>測試</th><td>76 項 pytest 全部通過（環境、mask、reward、DQN、PPO、搜尋、硬規則、SA/Tabu/GA）</td></tr>
+      <tr><th>測試</th><td>85 項 pytest 全部通過（環境、mask、reward、DQN、PPO、搜尋、硬規則、SA/Tabu/GA）</td></tr>
     </tbody>
   </table></div>
   <h3>時長</h3>
@@ -393,6 +394,7 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
       <tr><td>PPO 訓練（500k 步）</td><td class="num">23–33 分（257–368 步/秒）</td><td class="num">9</td><td class="num">約 3.9 小時</td></tr>
       <tr><td>E3 搜尋（6 種預算、全部方法）</td><td class="num">約 12 秒（baseline 7–8 秒）</td><td class="num">26</td><td class="num">約 5 分</td></tr>
       <tr><td>E5 SA / Tabu / GA（198 次一組）</td><td class="num">1000 µm 每組 19–24 分；450 µm 6 分</td><td class="num">5 組</td><td class="num">約 93 分</td></tr>
+      <tr><td>E5b 格點 SA（66 次一組）</td><td class="num">30k 一次約 14 秒；1000 µm 7.6 分、450 µm 6.5 分</td><td class="num">2 組</td><td class="num">約 14 分</td></tr>
     </tbody>
     <caption>訓練兩個一起跑，所以 18 次訓練共 11.6 小時的運算約在 6 小時的實際時間內完成。表中時間是同時有其他工作在跑時量的；單獨跑一次 30,000 步的 hard SA 約 4.6 秒。</caption>
   </table></div>
@@ -501,6 +503,31 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
   <h4>規則的影響：hard vs soft</h4>
   <p><span class="tag fact">事實</span> 用 PF22 原版的 soft 規則（間距只是懲罰），SA 30k 從 PF22 Greedy 出發是 42.0，3 次全部不合法；改成 hard 規則後是 40.7，3 次全部合法。soft 規則下 Tabu 30k 的 33 個最後擺法全部不合法（hard 規則下 33 個全部合法）。所以在這顆晶片上，嚴格遵守 10 µm 不會讓成本變差。</p>
 
+  <h4>同解析度對照：SA 也只能放在 20 × 20 格點上（E5b）</h4>
+  <p>上面的 SA 在連續座標上移動，RL 只能選格點，兩者的差距可能來自演算法，也可能只是格子太粗。所以另外跑了格點版 SA（<code>macro_rl/grid_sa.py</code>）：排程、移動方式、預算都和 PF22 的 SA 一樣，只是每個 macro 的左下角必須在 RL 的 400 個格點上，合法性直接用 RL 的 action mask 判斷。移動量至少 1 格（1000 µm 是 50 µm），否則後期的小移動在格點上會變成原地不動。PF22 的 Greedy 不在格點上，所以格點版的 Greedy 起點改用 cost beam B = 1（67.7）。</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>起點（1000 µm）</th><th class="num">起點成本</th><th class="num">格點 SA 3k</th><th class="num">格點 SA 30k</th><th class="num">連續 SA 3k</th><th class="num">連續 SA 30k</th></tr></thead>
+    <tbody>
+      <tr><td>格點 Greedy（cost beam B = 1）</td><td class="num">67.7</td><td class="num">54.7</td><td class="num best">44.5</td><td class="num">—</td><td class="num">—</td></tr>
+      <tr><td>hard Greedy（不在格點上）</td><td class="num">143.8</td><td class="num">—</td><td class="num">—</td><td class="num">67.5</td><td class="num">40.7</td></tr>
+      <tr><td>S2 DQN Q beam</td><td class="num">48.3</td><td class="num">47.6</td><td class="num">47.2</td><td class="num">47.6</td><td class="num">43.1</td></tr>
+      <tr><td>S3 PPO sampling</td><td class="num">47.2</td><td class="num">47.2</td><td class="num">44.9</td><td class="num">45.7</td><td class="num">42.4</td></tr>
+      <tr><td>S5 Cost beam</td><td class="num">59.3</td><td class="num">49.5</td><td class="num">47.3</td><td class="num">53.0</td><td class="num">42.7</td></tr>
+      <tr><td>S4 Random</td><td class="num">191.9</td><td class="num">51.6</td><td class="num">46.4</td><td class="num">52.8</td><td class="num">42.3</td></tr>
+    </tbody>
+    <caption>平均值；格點 SA 的 66 個最後擺法全部合法。450 µm 和標準差在 figures/tables/grid_sa_c{1000,450}.md。</caption>
+  </table></div>
+  <div class="answer">
+    <p><span class="tag fact">事實</span></p>
+    <ul>
+      <li><strong>同樣在格點上</strong>：SA 用 30,000 次評估最好到 44.5；RL 不接最佳化，DQN Q beam 用 1,024 次是 46.8、PPO log-prob beam 是 46.4。SA 只用 3,000 次時是 54.7，比 DQN Q beam 只用 64 次（48.3）還差。</li>
+      <li><strong>格點的代價</strong>：同一個演算法，連續 SA 30k 最好是 40.7，格點 SA 是 44.5，差約 4 分。</li>
+      <li><strong>格點 SA 幾乎修不動 RL 起點</strong>：DQN 起點 30k 後平均 47.2，9 次裡只有 4 次比起點好；連續 SA 能修到 43.1，連續 Tabu 到 39.5。</li>
+      <li>450 µm：格點 SA 最好是 PPO 起點 30k 的 97.8，RL beam B = 1024 是 104.4（PPO）、106.8（DQN），連續 SA 最好 84.2。</li>
+    </ul>
+    <p><span class="tag inf">推論</span> 在相同格點上，SA 要多花約 30 倍的評估（30,000 vs 1,024）才贏 RL 約 2 分；評估少時 RL 明顯較好。RL 起點真正的好處，要搭配能在連續座標上細修的演算法才出現。格點 SA 修不動 RL 起點，可能是因為一開始溫度高（10）先把擺法打散，之後 1 格的最小移動又太粗，回不到比 RL 起點更好的位置；這點沒有另外驗證。</p>
+  </div>
+
   <h3>7.6 450 µm 晶片與 zero-shot（E7，RQ5）</h3>
   <div class="table-wrap"><table>
     <thead><tr><th>方法（450 µm）</th><th class="num">B/K = 1</th><th class="num">16</th><th class="num">64</th><th class="num">1024</th></tr></thead>
@@ -563,7 +590,7 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
   <ul>
     <li><strong>只有一個設計、3 個 seed。</strong>結論都是針對 PF22 這顆 13-macro CPU，樣本小，所以只在 3 個 seed 一致時才說「較好」。</li>
     <li><strong>只優化快速成本。</strong>完整成本由塞車主導，方向相反；本專題的結果在完整成本上不一定好。</li>
-    <li><strong>格點限制。</strong>RL 只能選 20 × 20 的格點，最佳化演算法在連續座標上移動，這是最佳化能再往下修的原因之一。</li>
+    <li><strong>格點限制。</strong>RL 只能選 20 × 20 的格點。E5b 顯示同一個 SA 放到格點上會差約 4 分（44.5 vs 40.7），所以 RL 和連續最佳化之間的差距，有一部分來自解析度。</li>
     <li><strong>不能跨晶片大小。</strong>zero-shot 結果很弱。</li>
     <li><strong>時間量測有干擾。</strong>訓練和最佳化時常有其他工作同時在跑，時間只能當量級參考。</li>
     <li><strong>GA 的參數。</strong>PF22 寫死 120 µm 的初始擾動，450 µm 上沒縮放，對 GA 可能不利。</li>
@@ -583,13 +610,14 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
 <section id="repro">
   <h2><span class="n">9</span>重現方式</h2>
   <p>環境照 <code>requirements.txt</code> 建好 <code>.venv</code>，並 <code>git submodule update --init</code> 取得 PF22 程式。依序執行：</p>
-  <pre class="cmd">.venv/bin/python -m pytest experiments/tests              # 76 項測試
+  <pre class="cmd">.venv/bin/python -m pytest experiments/tests              # 85 項測試
 bash experiments/run_main.sh                               # R1–R4：1000 µm 的 12 次訓練
 bash experiments/run_r5.sh                                 # R5：450 µm 的 6 次訓練
 bash experiments/run_post.sh                               # E3 搜尋 + E5（1000 µm，hard/soft × hint）
 bash experiments/run_post_450.sh                           # 450 µm 搜尋、zero-shot、E5
+.venv/bin/python experiments/run_grid_sa.py --chip 1000    # E5b 格點 SA（450 µm 用 --chip 450）
 .venv/bin/python experiments/make_figures.py               # 圖和表 → experiments/results/figures/</pre>
-  <p>結果位置：<code>experiments/results/main/</code>（訓練）、<code>search/</code>（E3）、<code>sa_from_rl/</code>（E5）、<code>figures/</code>（圖與表）。腳本會跳過已經有輸出的步驟，可以中斷後重跑。</p>
+  <p>結果位置：<code>experiments/results/main/</code>（訓練）、<code>search/</code>（E3）、<code>sa_from_rl/</code>（E5）、<code>grid_sa/</code>（E5b）、<code>figures/</code>（圖與表）。腳本會跳過已經有輸出的步驟，可以中斷後重跑。</p>
 </section>
 
 <section id="refs">

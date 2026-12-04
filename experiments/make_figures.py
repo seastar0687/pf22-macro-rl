@@ -8,7 +8,8 @@ Reads experiments/results/{main,search,sa_from_rl}/. Figures (PNG, 200 dpi, whit
     fig3_optimizers_c<chip>   SA / Tabu / GA from each start, 3k and 30k cost evaluations (E5, hard rules)
     fig4_convergence_c<chip>  best cost vs cost evaluations, 30k budget (E5, hard rules)
     fig5_placements_c<chip>   example placements: no learning, RL, RL/Greedy + optimizer
-Tables (Markdown + CSV) go to figures/tables/. Lower fast cost is better everywhere.
+Tables (Markdown + CSV) go to figures/tables/, including grid_sa_c<chip> (SA on the RL grid vs
+PF22's continuous SA, from experiments/results/grid_sa/). Lower fast cost is better everywhere.
 
 The two optimizer placements in fig5 are re-run from the recorded start, algorithm, budget
 and seed (sa.json stores costs, not positions); the script stops if a re-run does not
@@ -318,6 +319,40 @@ def fig_optimizers(results: Path, out: Path, tables: Path, chip: str) -> None:
                  "runs per budget", "legal final placements (3k + 30k runs)"], trows, f"{size} µm chip, hard 10 µm rule, wire hint on, fast cost (E5).")
 
 
+GRID_GROUPS = [("S1_grid_greedy", "Grid Greedy (cost beam B=1)")] + [g[:2] for g in GROUPS]
+
+
+def table_grid_sa(results: Path, tables: Path, chip: str) -> None:
+    """SA on the RL grid (run_grid_sa.py) next to PF22's continuous SA, same starts and budgets."""
+    path = results / "grid_sa" / f"{chip}_h1" / "grid_sa.json"
+    if not path.is_file():
+        print(f"skip grid SA table: {path} not found")
+        return
+    grid = load_json(path)["runs"]
+    cont = [r for r in sa_rows(results, chip) if r["algo"] == "sa"]
+    rows = []
+    for group, label in GRID_GROUPS:
+        g = [r for r in grid if r["group"] == group]
+        c = [r for r in cont if r["group"] == group]
+        if not g and not c:
+            continue
+
+        def cell(rs, budget):
+            xs = [r["final_fast"] for r in rs if r["budget"] == budget]
+            return fmt(statistics.fmean(xs), statistics.pstdev(xs)) if xs else "—"
+
+        start = statistics.fmean(r["start_fast"] for r in (g or c))
+        legal = [r["final_legal"] for r in g]
+        rows.append([label, fmt(start), cell(g, 3000), cell(g, 30000), cell(c, 3000), cell(c, 30000),
+                     f"{int(sum(legal))}/{len(legal)}" if legal else "—"])
+    write_table(tables, f"grid_sa_{chip}",
+                ["start", "start cost", "grid SA 3k", "grid SA 30k", "continuous SA 3k", "continuous SA 30k",
+                 "grid SA legal runs"], rows,
+                f"{chip[1:]} µm chip, hard 10 µm rule, fast cost, mean ± std over SA seeds 0-2 (and the 3 RL / random "
+                "starts). Grid SA keeps every corner on the RL's 20 x 20 grid; continuous SA is PF22's. "
+                "The Greedy rows are different starts: grid SA cannot start from PF22's off-grid Greedy.")
+
+
 def fig_convergence(results: Path, out: Path, chip: str) -> None:
     runs = sa_rows(results, chip)
     fig, axes = plt.subplots(1, 3, figsize=(15, 4.4), sharey=True)
@@ -462,6 +497,7 @@ def main(argv=None) -> int:
     fig_budget(args.results, out, tables)
     for chip in ("c1000", "c450"):
         fig_optimizers(args.results, out, tables, chip)
+        table_grid_sa(args.results, tables, chip)
         fig_convergence(args.results, out, chip)
         fig_placements(args.results, out, chip)
     return 0
