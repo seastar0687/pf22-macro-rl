@@ -16,15 +16,23 @@ from macro_rl.hard_rules import HardSpacingCost, hard_zone_greedy_placement, is_
 from algorithms import greedy, simulated_annealing  # noqa: E402  (PF22)
 
 
-@pytest.mark.parametrize("chip", [1000.0, 450.0])
-def test_hard_greedy_is_legal(chip):
-    design = load_design(chip)
+def test_hard_greedy_is_legal():
+    design = load_design(1000.0)
     p = hard_zone_greedy_placement(design)
     rep = legality_report(design, p)
     assert rep["legal"] == 1.0 and rep["min_pair_distance"] >= 10.0 - 1e-6
 
 
-@pytest.mark.parametrize("chip", [1000.0, 450.0])
+def test_hard_greedy_fails_on_the_450_chip():
+    """With the zone centre fixed upstream (PF22 8ff35f4), Greedy fills the dense 450 um chip
+    so that Memory_controller has no legal candidate on PF22's grid; PF22's own Greedy breaks the rule there."""
+    with pytest.raises(RuntimeError, match="no legal candidate for macro Memory_controller"):
+        hard_zone_greedy_placement(load_design(450.0))
+    design = load_design(450.0)
+    assert legality_report(design, greedy.zone_greedy_placement(design))["legal"] == 0.0
+
+
+@pytest.mark.parametrize("chip", [1000.0])
 def test_hard_greedy_matches_pf22_while_pf22_is_legal(chip):
     """Until PF22 first picks a spot that breaks the rule, both pick the same positions
     (a zero-penalty PF22 choice is the minimum zone distance over legal candidates)."""

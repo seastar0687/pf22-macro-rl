@@ -1,21 +1,21 @@
 
 ===== chip 1000 x 1000 =====
-greedy: no_overlap=1 spacing_ok=0 (min dist 5.8) fast=132.58 full=34949.26
-eval time: fast 0.117 ms, full 0.553 ms
-random: success 1000/1000; fast mean=336.33 min=165.28; full mean=9392.47 (1.2s)
-SA[default] seed 0: no_overlap=1 spacing_ok=0 (min dist 9.2) fast=45.93 full=46170.84 (3.9s)
-SA[default] seed 1: no_overlap=1 spacing_ok=0 (min dist 9.4) fast=40.05 full=52869.46 (3.9s)
-SA[default] seed 2: no_overlap=1 spacing_ok=0 (min dist 9.6) fast=40.11 full=45959.13 (3.9s)
+greedy: no_overlap=1 spacing_ok=0 (min dist 8.3) fast=122.61 full=16774.52
+eval time: fast 0.190 ms, full 1.071 ms
+random: success 1000/1000; fast mean=336.33 min=165.28; full mean=9392.47 (1.6s)
+SA[default] seed 0: no_overlap=1 spacing_ok=0 (min dist 9.5) fast=40.21 full=51934.69 (4.2s)
+SA[default] seed 1: no_overlap=1 spacing_ok=1 (min dist 10.1) fast=47.98 full=50752.92 (4.8s)
+SA[default] seed 2: no_overlap=1 spacing_ok=0 (min dist 9.7) fast=39.83 full=43238.64 (4.3s)
 
 ===== chip 450 x 450 =====
-greedy: no_overlap=1 spacing_ok=0 (min dist 7.5) fast=232.81 full=8447.79
-eval time: fast 0.118 ms, full 0.555 ms
-random: success 567/1000; fast mean=342.54 min=186.19; full mean=6857.90 (0.9s)
-SA[default] seed 0: no_overlap=1 spacing_ok=0 (min dist 9.3) fast=87.72 full=22119.77 (4.0s)
-SA[default] seed 1: no_overlap=1 spacing_ok=0 (min dist 9.2) fast=82.62 full=23381.12 (3.9s)
-SA[default] seed 2: no_overlap=1 spacing_ok=0 (min dist 9.3) fast=94.22 full=11817.13 (3.9s)
-SA[scaled_x0.45] seed 0: no_overlap=1 spacing_ok=0 (min dist 8.9) fast=88.14 full=18962.89 (4.0s)
-SA[scaled_x0.45] seed 1: no_overlap=1 spacing_ok=0 (min dist 9.1) fast=86.55 full=18839.58 (3.9s)
-SA[scaled_x0.45] seed 2: no_overlap=1 spacing_ok=0 (min dist 9.3) fast=79.60 full=13556.40 (3.9s)
+greedy: no_overlap=1 spacing_ok=0 (min dist 5.0) fast=207.38 full=7657.10
+eval time: fast 0.125 ms, full 0.573 ms
+random: success 567/1000; fast mean=342.54 min=186.19; full mean=6857.90 (1.1s)
+SA[default] seed 0: no_overlap=1 spacing_ok=0 (min dist 9.4) fast=91.22 full=11612.32 (4.2s)
+SA[default] seed 1: no_overlap=1 spacing_ok=0 (min dist 9.4) fast=90.33 full=16765.10 (4.2s)
+SA[default] seed 2: no_overlap=1 spacing_ok=0 (min dist 9.0) fast=94.92 full=11947.80 (4.1s)
+SA[scaled_x0.45] seed 0: no_overlap=1 spacing_ok=0 (min dist 9.3) fast=88.91 full=22722.83 (4.1s)
+SA[scaled_x0.45] seed 1: no_overlap=1 spacing_ok=0 (min dist 9.3) fast=87.93 full=29049.39 (4.1s)
+SA[scaled_x0.45] seed 2: no_overlap=1 spacing_ok=0 (min dist 9.0) fast=80.85 full=24981.26 (4.2s)
 
 Wrote runs.csv and summary.json to experiments/results/baseline_check

@@ -42,6 +42,8 @@ from macro_rl.core import GridProblem, evaluate, legality_report, load_design  #
 from macro_rl.hard_rules import HardSpacingCost, hard_zone_greedy_placement  # noqa: E402
 from macro_rl.runutil import RESULTS_DIR  # noqa: E402
 
+from algorithms import greedy  # noqa: E402  (PF22)
+
 # Colour follows the entity in every figure. Three hues validated all-pairs (dataviz reference
 # palette, light mode); Greedy and random are neutrals told apart by line style.
 COLORS = {
@@ -271,14 +273,26 @@ def sa_rows(results: Path, chip: str) -> List[Dict]:
     return load_json(results / "sa_from_rl" / f"{chip}_h1_hard" / "sa.json")["runs"]
 
 
+def sa_skipped(results: Path, chip: str) -> Dict[str, str]:
+    """Starts run_sa_from_rl could not build (group -> reason), e.g. the hard Greedy on 450 um."""
+    data = load_json(results / "sa_from_rl" / f"{chip}_h1_hard" / "sa.json")
+    return {s["group"]: s["reason"] for s in data.get("skipped_starts", [])}
+
+
 def fig_optimizers(results: Path, out: Path, tables: Path, chip: str) -> None:
     runs = sa_rows(results, chip)
+    skipped = sa_skipped(results, chip)
     fig, axes = plt.subplots(1, 3, figsize=(15, 4.6), sharey=True)
     trows = []
     for ax, algo in zip(axes, ("sa", "tabu", "ga")):
         for yi, (group, label, ck, mk) in enumerate(GROUPS):
             rs = [r for r in runs if r["group"] == group and r["algo"] == algo]
             if not rs:
+                if group in skipped:  # say why the row is empty
+                    ax.annotate("no start: " + skipped[group].replace("hard Greedy: ", ""),
+                                (0.02, len(GROUPS) - 1 - yi), xycoords=("axes fraction", "data"),
+                                va="center", fontsize=8.5, color=INK2)
+                    trows.append([ALGO_NAMES[algo], label, "no start", "—", "—", 0, "—"])
                 continue
             start = statistics.fmean(r["start_fast"] for r in rs if r["budget"] == 3000)
             m3 = [r["final_fast"] for r in rs if r["budget"] == 3000]
@@ -461,19 +475,27 @@ def fig_placements(results: Path, out: Path, chip: str) -> None:
                  "--min-spacing", f"{rec['min_spacing']:g}", "--search-dir", str(S),
                  "--train-seeds", *[str(t) for t in rec["train_seeds"]]]
 
-    def best_run(group=None, algo=None):
-        rs = [r for r in runs if r["budget"] == 30000 and (group is None or r["group"] == group)
+    def best_run(groups=None, algo=None):
+        rs = [r for r in runs if r["budget"] == 30000 and (groups is None or r["group"] in groups)
               and (algo is None or r["algo"] == algo)]
-        return min(rs, key=lambda r: r["final_fast"])
+        return min(rs, key=lambda r: r["final_fast"]) if rs else None
 
-    g_sa = best_run("S1_greedy", "sa")
+    g_sa = best_run(("S1_greedy",), "sa")
     overall = best_run()
+    if g_sa is not None:
+        greedy_panels = [("Greedy, hard 10 µm rule", hard_zone_greedy_placement(design)),
+                         ("Greedy + SA, 30k evaluations (best seed)", rerun(args_list, runs, g_sa, size))]
+    else:  # the hard Greedy has no legal start here: show PF22's soft Greedy and the best RL-start SA run
+        rl_sa = best_run(("S2_dqn_beam", "S3_ppo_sample"), "sa") or best_run(algo="sa")
+        greedy_panels = [("Greedy, PF22 soft rule (hard rule: no legal start)", greedy.zone_greedy_placement(design)),
+                         (f"{start_name(rl_sa['label'])} + SA, 30k (best RL start)",
+                          rerun(args_list, runs, rl_sa, size))]
     panels = [
-        ("Greedy, hard 10 µm rule", hard_zone_greedy_placement(design)),
+        greedy_panels[0],
         ("Cost beam B=64 (no learning)", from_actions(base["actions"])),
         ("DQN Q beam B=64 (best seed)", from_actions(dqn["actions"])),
         ("PPO log-prob beam B=64 (best seed)", from_actions(ppo["actions"])),
-        ("Greedy + SA, 30k evaluations (best seed)", rerun(args_list, runs, g_sa, size)),
+        greedy_panels[1],
         (f"{start_name(overall['label'])} + {ALGO_NAMES[overall['algo']]}, 30k (best run)",
          rerun(args_list, runs, overall, size)),
     ]

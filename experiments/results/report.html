@@ -128,14 +128,14 @@ ol.refs li { max-width: none; }
 
 <main>
 <header class="top">
-  <div class="eyebrow">深度強化學習期末專題 · 實驗報告 · 2026-12-02</div>
+  <div class="eyebrow">深度強化學習期末專題 · 實驗報告 · 2026-12-05</div>
   <h1>用 DQN 與 PPO 擺放 PF22 CPU 的 13 個 macro</h1>
   <p class="lede">這份報告整理到目前為止的全部實驗：為什麼做、怎麼設計、在什麼環境跑了多久、得到什麼結果。所有數字都來自 repo 裡的結果檔，圖由 <code>experiments/make_figures.py</code> 產生。</p>
   <div class="meta">
     <span><b>Repo</b> seastar0687/pf22-macro-rl</span>
     <span><b>分支</b> feat/hard-rules-optimizers-figures</span>
-    <span><b>Commit</b> 42c39e5</span>
-    <span><b>PF22 程式</b> f35bdb4（未修改）</span>
+    <span><b>Commit</b> 25c29b7 + Greedy 修正</span>
+    <span><b>PF22 程式</b> 8ff35f4（未修改）</span>
   </div>
 </header>
 
@@ -145,7 +145,7 @@ ol.refs li { max-width: none; }
   <div class="summary">
     <div class="finding"><div class="k">RQ1 · 學得起來嗎</div><div class="v">51.5 / 47.7</div><p>1000 µm 晶片上 DQN / PPO 不搜尋、擺一次的成本。3 個 seed 全部贏過不學習的格點 Greedy（67.7）和隨機擺放平均（336.3）。</p></div>
     <div class="finding"><div class="k">RQ2 · Q 值搜尋</div><div class="v">46.8</div><p>DQN Q beam 在 B = 1024 的成本。每個預算都贏不學習的 cost beam（56.2）和 DQN 自己的 Boltzmann 抽樣（56.3）；和 PPO（46.4）差不多。</p></div>
-    <div class="finding"><div class="k">RQ3 · RL 當起點</div><div class="v">39.5</div><p>DQN 起點加 Tabu search、30,000 次評估：全部組合中最低。只用 3,000 次評估就到 40.6，跟 Greedy 加 SA 用 30,000 次（40.7）一樣。</p></div>
+    <div class="finding"><div class="k">RQ3 · RL 當起點</div><div class="v">39.5</div><p>DQN 起點加 Tabu search、30,000 次評估：全部組合中最低。只用 3,000 次評估就到 40.6，跟 Greedy 加 SA 用 30,000 次（41.1）差不多。</p></div>
     <div class="finding"><div class="k">RQ5 · 換晶片大小</div><div class="v">104.4 vs 173.6</div><p>450 µm 晶片上 PPO log-prob beam（B = 1024）：在 450 上訓練 vs 直接拿 1000 的模型來用。換晶片大小要重新訓練。</p></div>
   </div>
 </section>
@@ -162,9 +162,9 @@ ol.refs li { max-width: none; }
     <li><strong>爭議：Cheng、Kahng 等人（ISPD 2023）</strong>：在公平的運算預算下重新比較，發現 SA 並不輸 Google 的 RL [7]。所以我們在所有比較裡都盡量對齊「評估了幾個擺法」這個預算。</li>
   </ul>
   <h3>PF22 這個 benchmark</h3>
-  <p>PF22 是一個合成的 13-macro CPU 設計，附 Greedy、SA、GA、Tabu 四種傳統演算法和一套成本函數 [1]。它的程式以 git submodule 固定在 commit <code>f35bdb4</code>，我們只讀取、呼叫，沒有修改。開始做 RL 之前的 baseline 檢查 [2] 發現兩件事，影響了整個設計：</p>
+  <p>PF22 是一個合成的 13-macro CPU 設計，附 Greedy、SA、GA、Tabu 四種傳統演算法和一套成本函數 [1]。它的程式以 git submodule 固定在 commit <code>8ff35f4</code>，我們只讀取、呼叫，沒有修改。最早用的 <code>f35bdb4</code> 裡，Greedy 把偏好區域的中心多乘了一次晶片邊長，目標點落在晶片外（EricC 發現，Nizar 在 <code>8ff35f4</code> 修正）；所有用到 Greedy 的結果都已用修正後的版本重跑，其他結果不受影響，重跑後完全相同。開始做 RL 之前的 baseline 檢查 [2] 發現兩件事，影響了整個設計：</p>
   <ol>
-    <li>PF22 把「macro 間距 ≥ 10 µm」當成很輕的懲罰，所以 PF22 自己的 Greedy 和 SA 結果都違反這條規則（例如 Greedy 最近只有 5.8 µm）。</li>
+    <li>PF22 把「macro 間距 ≥ 10 µm」當成很輕的懲罰，所以 PF22 自己的 Greedy 和 SA 結果都違反這條規則（例如 Greedy 最近只有 8.3 µm）。</li>
     <li>完整成本裡塞車項佔 75–94%，它獎勵把 macro 分散，和縮短連線的方向相反。所以我們優化的是快速成本，完整成本只報告。</li>
   </ol>
 </section>
@@ -321,7 +321,7 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
   <h4>硬性 10 µm 規則</h4>
   <p>RL 用 mask 嚴格遵守 10 µm，PF22 的演算法只把它當輕懲罰，直接比不公平。所以我們加了 <code>macro_rl/hard_rules.py</code>：</p>
   <ul>
-    <li><strong>hard Greedy</strong>：照 PF22 Greedy 的順序和評分，跳過距離 &lt; 10 µm 的候選位置。1000 µm 上最近距離 10.83 µm，成本 143.8（PF22 原版 132.6，但不合法）。</li>
+    <li><strong>hard Greedy</strong>：照 PF22 Greedy 的順序和評分，跳過距離 &lt; 10 µm 的候選位置。1000 µm 上最近距離 10.83 µm，成本 120.5（PF22 原版 122.6，但不合法）。450 µm 上照這個順序放到 Memory_controller 時已經沒有合法的候選位置，所以 450 µm 沒有 Greedy 起點。</li>
     <li><strong>HardSpacingCost</strong>：不合法的擺法成本為 +∞，SA、Tabu、GA 永遠不會保留它。</li>
   </ul>
   <h4>公平的預算</h4>
@@ -330,7 +330,7 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
   <div class="table-wrap"><table>
     <thead><tr><th>起點</th><th>怎麼產生</th><th class="num">起點數 × seed</th></tr></thead>
     <tbody>
-      <tr><td>S1 Greedy</td><td>hard Greedy</td><td class="num">1 × 3</td></tr>
+      <tr><td>S1 Greedy</td><td>hard Greedy（450 µm 放不完，沒有這組）</td><td class="num">1 × 3</td></tr>
       <tr><td>S2 DQN</td><td>每個訓練 seed 的 Q beam，B = 64</td><td class="num">3 × 3</td></tr>
       <tr><td>S3 PPO</td><td>每個訓練 seed 的 sampling best-of-64</td><td class="num">3 × 3</td></tr>
       <tr><td>S4 Random</td><td>random best-of-64，3 組</td><td class="num">3 × 3</td></tr>
@@ -382,7 +382,7 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
       <tr><th>硬體</th><td>Apple M4（10 核心）、16 GB 記憶體；神經網路用 MPS（Mac GPU）</td></tr>
       <tr><th>作業系統</th><td>macOS 26.6（arm64）</td></tr>
       <tr><th>軟體</th><td class="mono">Python 3.12.13 · PyTorch 2.15.0 · NumPy 2.5.5 · Stable-Baselines3 / sb3-contrib 2.9.2 · Gymnasium 1.4.0 · Matplotlib 3.11.2</td></tr>
-      <tr><th>PF22 程式</th><td class="mono">SpeedTomy/PF22_GNN_CPU @ f35bdb4（submodule，未修改）</td></tr>
+      <tr><th>PF22 程式</th><td class="mono">SpeedTomy/PF22_GNN_CPU @ 8ff35f4（submodule，未修改）</td></tr>
       <tr><th>測試</th><td>85 項 pytest 全部通過（環境、mask、reward、DQN、PPO、搜尋、硬規則、SA/Tabu/GA）</td></tr>
     </tbody>
   </table></div>
@@ -393,7 +393,7 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
       <tr><td>DQN 訓練（500k 步）</td><td class="num">43–65 分（130–195 步/秒）</td><td class="num">9</td><td class="num">約 7.7 小時</td></tr>
       <tr><td>PPO 訓練（500k 步）</td><td class="num">23–33 分（257–368 步/秒）</td><td class="num">9</td><td class="num">約 3.9 小時</td></tr>
       <tr><td>E3 搜尋（6 種預算、全部方法）</td><td class="num">約 12 秒（baseline 7–8 秒）</td><td class="num">26</td><td class="num">約 5 分</td></tr>
-      <tr><td>E5 SA / Tabu / GA（198 次一組）</td><td class="num">1000 µm 每組 19–24 分；450 µm 6 分</td><td class="num">5 組</td><td class="num">約 93 分</td></tr>
+      <tr><td>E5 SA / Tabu / GA（198 次一組，450 µm 180 次）</td><td class="num">1000 µm 每組 11–12 分；450 µm 8 分</td><td class="num">5 組</td><td class="num">約 52 分</td></tr>
       <tr><td>E5b 格點 SA（66 次一組）</td><td class="num">30k 一次約 14 秒；1000 µm 7.6 分、450 µm 6.5 分</td><td class="num">2 組</td><td class="num">約 14 分</td></tr>
     </tbody>
     <caption>訓練兩個一起跑，所以 18 次訓練共 11.6 小時的運算約在 6 小時的實際時間內完成。表中時間是同時有其他工作在跑時量的；單獨跑一次 30,000 步的 hard SA 約 4.6 秒。</caption>
@@ -420,16 +420,16 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
     <thead><tr><th>方法（1000 µm）</th><th class="num">快速成本</th><th>每個 seed</th><th>合法</th></tr></thead>
     <tbody>
       <tr><td>隨機擺放，1,000 局平均</td><td class="num">336.3</td><td class="mono">σ = 88.8</td><td>是</td></tr>
-      <tr><td>hard Greedy（我們的硬規則版）</td><td class="num">143.8</td><td>—</td><td>是</td></tr>
-      <tr><td>PF22 Greedy（原版）</td><td class="num">132.6</td><td>—</td><td>否（最近 5.8 µm）</td></tr>
+      <tr><td>hard Greedy（我們的硬規則版）</td><td class="num">120.5</td><td>—</td><td>是</td></tr>
+      <tr><td>PF22 Greedy（原版）</td><td class="num">122.6</td><td>—</td><td>否（最近 8.3 µm）</td></tr>
       <tr><td>格點 Greedy（cost beam B = 1）</td><td class="num">67.7</td><td>—</td><td>是</td></tr>
       <tr><td>DQN，hint 開</td><td class="num">51.5</td><td class="mono">51.1 · 53.2 · 50.2</td><td>是</td></tr>
       <tr><td>PPO，hint 開</td><td class="num best">47.7</td><td class="mono">52.3 · 44.8 · 46.1</td><td>是</td></tr>
-      <tr><td>PF22 SA，Greedy 起點，30k 步（原版）</td><td class="num">42.0</td><td>3 seed 平均</td><td>否</td></tr>
+      <tr><td>PF22 SA，Greedy 起點，30k 步（原版）</td><td class="num">42.7</td><td>3 seed 平均</td><td>3 次中 2 次否</td></tr>
     </tbody>
   </table></div>
   <div class="answer">
-    <p><b>RQ1 回答</b> <span class="tag fact">事實</span> 兩種 RL 的 3 個 seed 都贏過隨機擺放和所有 Greedy。PPO 平均較低（47.7 vs 51.5），但 seed 0 是 DQN 比較好，照我們的規則算「差不多」。不搜尋的 RL 還沒追上 SA（42.0），但 SA 用了 30,000 次評估，而且結果不合法。</p>
+    <p><b>RQ1 回答</b> <span class="tag fact">事實</span> 兩種 RL 的 3 個 seed 都贏過隨機擺放和所有 Greedy。PPO 平均較低（47.7 vs 51.5），但 seed 0 是 DQN 比較好，照我們的規則算「差不多」。不搜尋的 RL 還沒追上 SA（42.7），但 SA 用了 30,000 次評估，而且 3 次中 2 次不合法。</p>
   </div>
 
   <h3>7.3 同預算搜尋（E3，RQ2）</h3>
@@ -477,7 +477,7 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
   <div class="table-wrap"><table>
     <thead><tr><th>起點（1000 µm）</th><th class="num">起點成本</th><th class="num">SA 3k</th><th class="num">SA 30k</th><th class="num">Tabu 3k</th><th class="num">Tabu 30k</th><th class="num">GA 30k</th></tr></thead>
     <tbody>
-      <tr><td>S1 Greedy</td><td class="num">143.8</td><td class="num">67.5</td><td class="num">40.7</td><td class="num">101.3</td><td class="num">71.0</td><td class="num">101.1</td></tr>
+      <tr><td>S1 Greedy</td><td class="num">120.5</td><td class="num">51.2</td><td class="num">41.1</td><td class="num">51.6</td><td class="num">45.9</td><td class="num">51.0</td></tr>
       <tr><td>S2 DQN Q beam</td><td class="num">48.3</td><td class="num">47.6</td><td class="num">43.1</td><td class="num">40.6</td><td class="num best">39.5</td><td class="num">45.0</td></tr>
       <tr><td>S3 PPO sampling</td><td class="num">47.2</td><td class="num">45.7</td><td class="num">42.4</td><td class="num">40.6</td><td class="num">40.3</td><td class="num">44.2</td></tr>
       <tr><td>S5 Cost beam</td><td class="num">59.3</td><td class="num">53.0</td><td class="num">42.7</td><td class="num">50.8</td><td class="num">45.7</td><td class="num">56.4</td></tr>
@@ -492,16 +492,16 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
   <div class="answer">
     <p><b>RQ3 回答（1000 µm）</b> <span class="tag fact">事實</span></p>
     <ul>
-      <li><strong>全部組合中最好的是 DQN 起點 + Tabu</strong>（30k：39.5）。DQN 起點 + Tabu 只用 3,000 次評估就到 40.6，跟 Greedy + SA 用 30,000 次（40.7）一樣，評估次數少了 10 倍。這個比較不包含 RL 的訓練成本（見 7.8）。</li>
-      <li><strong>SA 到 30k 時幾乎不在乎起點</strong>（40.7–43.1），Greedy 起點平均反而最低。但在 3k 時 RL 起點明顯領先（45.7–47.6 vs 67.5）。</li>
-      <li><strong>Tabu 和 GA 很依賴起點</strong>：從 Greedy 出發到 30k 還停在 71.0、101.1。</li>
+      <li><strong>平均最好的是 DQN 起點 + Tabu</strong>（30k：39.5），但很依賴 DQN 的訓練 seed：3 個 seed 分別是 37.5、41.6、39.4，seed 1 比 Greedy + SA 30k（41.1）還差。DQN 起點 + Tabu 只用 3,000 次評估就到 40.6，和 Greedy + SA 用 30,000 次差不多（3 個訓練 seed 是 39.9、41.3、40.7，不是每個都比較低），評估次數少了 10 倍。這個比較不包含 RL 的訓練成本（見 7.8）。</li>
+      <li><strong>SA 到 30k 時幾乎不在乎起點</strong>（41.1–43.1），Greedy 起點平均反而最低。在 3k 時 RL 起點平均領先（45.7–47.6 vs 51.2），但不是每次都贏：Greedy 起點 3 次是 56.6、48.4、48.6，DQN 起點有 4 次在 49.4–49.5。</li>
+      <li><strong>Tabu 和 GA 很依賴起點</strong>：從 Greedy 出發到 30k 是 45.9、51.0，從 DQN 起點是 39.5、45.0。</li>
       <li>RL 起點也贏過「不錯但不學習」的 cost beam 起點（Tabu 30k：39.5 vs 45.7），所以 RL 的貢獻不只是「隨便一個好起點」。</li>
     </ul>
     <p><span class="tag inf">推論</span> SA 一開始溫度高（10），會先把起點打散，所以好起點的優勢在長時間後消失；Tabu 只做局部移動，起點決定了它能到哪個區域。</p>
   </div>
 
   <h4>規則的影響：hard vs soft</h4>
-  <p><span class="tag fact">事實</span> 用 PF22 原版的 soft 規則（間距只是懲罰），SA 30k 從 PF22 Greedy 出發是 42.0，3 次全部不合法；改成 hard 規則後是 40.7，3 次全部合法。soft 規則下 Tabu 30k 的 33 個最後擺法全部不合法（hard 規則下 33 個全部合法）。所以在這顆晶片上，嚴格遵守 10 µm 不會讓成本變差。</p>
+  <p><span class="tag fact">事實</span> 用 PF22 原版的 soft 規則（間距只是懲罰），SA 30k 從 PF22 Greedy 出發是 42.7，3 次中 2 次不合法；改成 hard 規則後是 41.1，3 次全部合法。soft 規則下 Tabu 30k 的 33 個最後擺法全部不合法（hard 規則下 33 個全部合法）。所以在這顆晶片上，嚴格遵守 10 µm 不會讓成本變差。</p>
 
   <h4>同解析度對照：SA 也只能放在 20 × 20 格點上（E5b）</h4>
   <p>上面的 SA 在連續座標上移動，RL 只能選格點，兩者的差距可能來自演算法，也可能只是格子太粗。所以另外跑了格點版 SA（<code>macro_rl/grid_sa.py</code>）：排程、移動方式、預算都和 PF22 的 SA 一樣，只是每個 macro 的左下角必須在 RL 的 400 個格點上，合法性直接用 RL 的 action mask 判斷。移動量至少 1 格（1000 µm 是 50 µm），否則後期的小移動在格點上會變成原地不動。PF22 的 Greedy 不在格點上，所以格點版的 Greedy 起點改用 cost beam B = 1（67.7）。</p>
@@ -509,7 +509,7 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
     <thead><tr><th>起點（1000 µm）</th><th class="num">起點成本</th><th class="num">格點 SA 3k</th><th class="num">格點 SA 30k</th><th class="num">連續 SA 3k</th><th class="num">連續 SA 30k</th></tr></thead>
     <tbody>
       <tr><td>格點 Greedy（cost beam B = 1）</td><td class="num">67.7</td><td class="num">54.7</td><td class="num best">44.5</td><td class="num">—</td><td class="num">—</td></tr>
-      <tr><td>hard Greedy（不在格點上）</td><td class="num">143.8</td><td class="num">—</td><td class="num">—</td><td class="num">67.5</td><td class="num">40.7</td></tr>
+      <tr><td>hard Greedy（不在格點上）</td><td class="num">120.5</td><td class="num">—</td><td class="num">—</td><td class="num">51.2</td><td class="num">41.1</td></tr>
       <tr><td>S2 DQN Q beam</td><td class="num">48.3</td><td class="num">47.6</td><td class="num">47.2</td><td class="num">47.6</td><td class="num">43.1</td></tr>
       <tr><td>S3 PPO sampling</td><td class="num">47.2</td><td class="num">47.2</td><td class="num">44.9</td><td class="num">45.7</td><td class="num">42.4</td></tr>
       <tr><td>S5 Cost beam</td><td class="num">59.3</td><td class="num">49.5</td><td class="num">47.3</td><td class="num">53.0</td><td class="num">42.7</td></tr>
@@ -521,7 +521,7 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
     <p><span class="tag fact">事實</span></p>
     <ul>
       <li><strong>同樣在格點上</strong>：SA 用 30,000 次評估最好到 44.5；RL 不接最佳化，DQN Q beam 用 1,024 次是 46.8、PPO log-prob beam 是 46.4。SA 只用 3,000 次時是 54.7，比 DQN Q beam 只用 64 次（48.3）還差。</li>
-      <li><strong>格點的代價</strong>：同一個演算法，連續 SA 30k 最好是 40.7，格點 SA 是 44.5，差約 4 分。</li>
+      <li><strong>格點的代價</strong>：同一個演算法，連續 SA 30k 最好是 41.1，格點 SA 是 44.5，差約 3–4 分。</li>
       <li><strong>格點 SA 幾乎修不動 RL 起點</strong>：DQN 起點 30k 後平均 47.2，9 次裡只有 4 次比起點好；連續 SA 能修到 43.1，連續 Tabu 到 39.5。</li>
       <li>450 µm：格點 SA 最好是 PPO 起點 30k 的 97.8，RL beam B = 1024 是 104.4（PPO）、106.8（DQN），連續 SA 最好 84.2。</li>
     </ul>
@@ -540,24 +540,24 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
       <tr><td>Cost beam（不學習）</td><td class="num">235.9</td><td class="num">132.3</td><td class="num">144.4</td><td class="num">112.8</td></tr>
       <tr><td>Random best-of-K</td><td class="num">全部失敗</td><td class="num">244.8</td><td class="num">236.1</td><td class="num">205.8</td></tr>
     </tbody>
-    <caption>* 3 個 seed 中有 1 個撞到死路，平均只算 2 個。hard Greedy 在 450 µm 是 323.5。</caption>
+    <caption>* 3 個 seed 中有 1 個撞到死路，平均只算 2 個。hard Greedy 在 450 µm 放不完（Memory_controller 沒有合法位置）。</caption>
   </table></div>
   <div class="answer">
     <p><b>RQ5 回答</b> <span class="tag fact">事實</span> 在 450 上訓練，6 個 run 全部學得起來，每個預算都贏 cost beam，但到 B = 1024 差距縮小（104.4 vs 112.8）。1000 µm 的模型直接拿來用，只跟不學習的 cost beam 差不多或更差，PPO 尤其差。</p>
     <p><span class="tag inf">推論</span> 模型沒有學到能跨晶片大小使用的策略，換晶片要重新訓練。DQN 的 zero-shot 比 PPO 好（B = 1024：131.1 vs 173.6），可能因為 Q beam 的分數裡有一半是環境算的真實成本 G<sub>k</sub>，比較不受網路失準影響。這點沒有驗證。</p>
   </div>
   <figure>
-    <div class="plate"><img src="figures/fig3_optimizers_c450.png" width="2821" height="1066" alt="450 µm：SA、Tabu、GA 從五種起點出發的結果" loading="lazy"></div>
+    <div class="plate"><img src="figures/fig3_optimizers_c450.png" width="2843" height="1066" alt="450 µm：SA、Tabu、GA 從五種起點出發的結果" loading="lazy"></div>
     <figcaption><b>圖 5.</b> 450 µm，hard 規則，同圖 3 的畫法。</figcaption>
   </figure>
   <figure>
     <div class="plate"><img src="figures/fig4_convergence_c450.png" width="2710" height="1022" alt="450 µm：收斂曲線" loading="lazy"></div>
-    <figcaption><b>圖 6.</b> 450 µm，30,000 次預算下的收斂曲線。y 軸上方被截斷，Greedy 的起點（323.5）在軸外。</figcaption>
+    <figcaption><b>圖 6.</b> 450 µm，30,000 次預算下的收斂曲線。y 軸上方被截斷。450 µm 沒有 Greedy 起點（見 4.6）。</figcaption>
   </figure>
   <ul>
-    <li><span class="tag fact">事實</span> 3k 評估時 RL 起點明顯領先：SA 98.0（PPO）vs 128.7（Greedy）；Tabu 93.5 vs 165.6。</li>
-    <li><span class="tag fact">事實</span> 30k 評估時最好的是 SA 從 cost beam 出發（84.2），其次 PPO 起點（87.7）和 Greedy（89.3）。單次最好的是 random 起點 + SA（78.3）。1000 µm 上「RL 起點 + Tabu 最好」的結論在 450 µm 不成立。</li>
-    <li><span class="tag fact">事實</span> Tabu 從 RL 起點出發約 93–98，遠好於從 Greedy（149.7）；GA 在兩顆晶片上都最弱。</li>
+    <li><span class="tag fact">事實</span> 3k 評估時 RL 起點明顯領先：SA 98.0（PPO）vs 118.4（cost beam）、126.7（random）；Tabu 93.5 vs 118.2、139.9。</li>
+    <li><span class="tag fact">事實</span> 30k 評估時最好的是 SA 從 cost beam 出發（84.2），其次 PPO 起點（87.7）和 DQN 起點（93.2）。單次最好的是 random 起點 + SA（78.3）。1000 µm 上「RL 起點 + Tabu 最好」的結論在 450 µm 不成立。</li>
+    <li><span class="tag fact">事實</span> Tabu 從 RL 起點出發約 93–98，遠好於從 cost beam（115.1）和 random（125.0）；GA 在兩顆晶片上都最弱。</li>
     <li><span class="tag inf">推論</span> 比較穩的說法是：RL 起點讓最佳化在少量評估下就到好結果；預算夠大時，起點的影響變小，哪個組合最好要看晶片。GA 在 450 上偏弱，部分可能來自沒有縮放的 120 µm 初始擾動。</li>
   </ul>
 
@@ -566,17 +566,17 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
     <div class="plate"><img src="figures/fig5_placements_c1000.png" width="2724" height="2053" alt="1000 µm 六種方法的擺放圖" loading="lazy"></div>
     <figcaption><b>圖 7.</b> 1000 µm 的擺放。橘線是 net，越粗權重越高。右下兩張的最佳化結果是用記錄的起點、演算法、預算和 seed 重新跑出來的，成本和記錄一致。</figcaption>
   </figure>
-  <p><span class="tag fact">事實</span> Greedy 把所有 macro 擠在右上角的偏好區域附近，連線很長；RL 和最佳化後的結果都把有連線的 macro 聚成一群，PMU、PLL 放在群組的左側（它們的偏好區域在晶片左下角和左上角），IO 和記憶體控制器放在右側。最佳單次結果是 DQN seed 2 起點 + Tabu（37.1）。</p>
+  <p><span class="tag fact">事實</span> Greedy 把每個 macro 放在自己的偏好區域附近，PLL 和 PMU 被拉到左上和左下，連到它們的線很長；RL 和最佳化後的結果都把有連線的 macro 聚成一群，PMU、PLL 放在群組的左側（它們的偏好區域在晶片左下角和左上角），IO 和記憶體控制器放在右側。最佳單次結果是 DQN seed 2 起點 + Tabu（37.1）。</p>
   <figure class="square">
     <div class="plate"><img src="figures/fig5_placements_c450.png" width="2683" height="2053" alt="450 µm 六種方法的擺放圖" loading="lazy"></div>
-    <figcaption><b>圖 8.</b> 450 µm 的擺放。晶片很擠，最佳的擺法（random 起點 + SA，78.3）幾乎填滿中間區域。</figcaption>
+    <figcaption><b>圖 8.</b> 450 µm 的擺放。hard Greedy 在這裡放不完，所以左上角改畫 PF22 原版 Greedy（不合法），下排中間改畫 RL 起點 + SA 中最好的一次（PPO，82.6）。晶片很擠，最佳的擺法（random 起點 + SA，78.3）幾乎填滿中間區域。</figcaption>
   </figure>
 
   <h3>7.8 總預算帳（E4）</h3>
   <div class="table-wrap"><table>
     <thead><tr><th>方法</th><th class="num">訓練時評估的擺法</th><th class="num">擺放時評估的擺法</th><th class="num">結果（1000 µm）</th></tr></thead>
     <tbody>
-      <tr><td>Greedy + SA</td><td class="num">0</td><td class="num">30,000</td><td class="num">40.7</td></tr>
+      <tr><td>Greedy + SA</td><td class="num">0</td><td class="num">30,000</td><td class="num">41.1</td></tr>
       <tr><td>DQN Q beam B = 64</td><td class="num">≈ 38,500 局</td><td class="num">64</td><td class="num">48.3</td></tr>
       <tr><td>DQN 起點 + Tabu 3k</td><td class="num">≈ 38,500 局</td><td class="num">64 + 3,000</td><td class="num">40.6</td></tr>
       <tr><td>DQN 起點 + Tabu 30k</td><td class="num">≈ 38,500 局</td><td class="num">64 + 30,000</td><td class="num">39.5</td></tr>
@@ -590,7 +590,7 @@ Zone   = Σ_macro (dz / √2·S)²  +  Σ_{io, clock, power} (over / 0.2·S)²</
   <ul>
     <li><strong>只有一個設計、3 個 seed。</strong>結論都是針對 PF22 這顆 13-macro CPU，樣本小，所以只在 3 個 seed 一致時才說「較好」。</li>
     <li><strong>只優化快速成本。</strong>完整成本由塞車主導，方向相反；本專題的結果在完整成本上不一定好。</li>
-    <li><strong>格點限制。</strong>RL 只能選 20 × 20 的格點。E5b 顯示同一個 SA 放到格點上會差約 4 分（44.5 vs 40.7），所以 RL 和連續最佳化之間的差距，有一部分來自解析度。</li>
+    <li><strong>格點限制。</strong>RL 只能選 20 × 20 的格點。E5b 顯示同一個 SA 放到格點上會差約 3–4 分（44.5 vs 41.1），所以 RL 和連續最佳化之間的差距，有一部分來自解析度。</li>
     <li><strong>不能跨晶片大小。</strong>zero-shot 結果很弱。</li>
     <li><strong>時間量測有干擾。</strong>訓練和最佳化時常有其他工作同時在跑，時間只能當量級參考。</li>
     <li><strong>GA 的參數。</strong>PF22 寫死 120 µm 的初始擾動，450 µm 上沒縮放，對 GA 可能不利。</li>
@@ -623,7 +623,7 @@ bash experiments/run_post_450.sh                           # 450 µm 搜尋、ze
 <section id="refs">
   <h2>參考文獻</h2>
   <ol class="refs">
-    <li>PF22 technical report (2026-11-13) and code: SpeedTomy/PF22_GNN_CPU, commit f35bdb4.</li>
+    <li>PF22 technical report (2026-11-13) and code: SpeedTomy/PF22_GNN_CPU, commit 8ff35f4 (first runs used f35bdb4).</li>
     <li>Baseline check report of this repository: REPORT.md.</li>
     <li>A. Mirhoseini, A. Goldie, et al., "A graph placement methodology for fast chip design," Nature 594, 2021.</li>
     <li>Y. Lai, Y. Mu, P. Luo, "MaskPlace: Fast Chip Placement via Reinforced Visual Representation Learning," NeurIPS 2022.</li>

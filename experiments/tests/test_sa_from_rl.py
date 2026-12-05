@@ -71,7 +71,7 @@ def test_baseline_search_then_all_algorithms(tmp_path):
                                 "--out", str(soft)]) == 0
     runs = json.loads((soft / "sa.json").read_text())["runs"]
     s1 = next(r for r in runs if r["group"] == "S1_greedy")
-    assert s1["label"] == "pf22_greedy" and s1["start_legal"] == 0.0  # PF22's own Greedy is 9.886 um
+    assert s1["label"] == "pf22_greedy" and s1["start_legal"] == 0.0  # PF22's own Greedy: closest pair 8.3 um
 
 
 def test_hard_rules_reject_an_illegal_start(tmp_path):
@@ -82,6 +82,18 @@ def test_hard_rules_reject_an_illegal_start(tmp_path):
         {"methods": {"cost_beam": {"4": fake}, "random_best_of": {}}}))
     with pytest.raises(ValueError, match="hard rules"):
         run_sa_from_rl.main(["--budget", "4", "--budgets", "120", "--search-dir", str(tmp_path),
+                             "--allow-missing", "--out", str(tmp_path / "o")])
+
+
+def test_failed_hard_greedy_is_skipped_and_recorded(tmp_path):
+    """On 450 um the hard Greedy has no legal start: S1 is left out and the reason kept."""
+    args = run_sa_from_rl.parse_args(["--chip", "450", "--search-dir", str(tmp_path), "--allow-missing"])
+    problem = run_sa_from_rl.GridProblem(run_sa_from_rl.load_design(450.0))
+    skipped = []
+    assert run_sa_from_rl.collect_starts(args, problem, skipped) == []
+    assert [s["group"] for s in skipped] == ["S1_greedy"] and "Memory_controller" in skipped[0]["reason"]
+    with pytest.raises(FileNotFoundError, match="no starts"):  # nothing else to run either
+        run_sa_from_rl.main(["--chip", "450", "--budgets", "120", "--search-dir", str(tmp_path),
                              "--allow-missing", "--out", str(tmp_path / "o")])
 
 

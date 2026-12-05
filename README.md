@@ -5,8 +5,11 @@ This repo extends the PF22 macro-placement pipeline
 reinforcement-learning approach for the Deep RL final project.
 
 The original pipeline is included **unchanged** as a git submodule pinned to
-commit `f35bdb4`. Everything new lives in `experiments/` and only imports the
-original code (design loader, cost function, Greedy, SA).
+commit `8ff35f4`. Everything new lives in `experiments/` and only imports the
+original code (design loader, cost function, Greedy, SA). Up to `f35bdb4`, PF22's Greedy
+scaled the preferred-zone centre by the chip size twice; every Greedy result here is from
+`8ff35f4`, which fixes it. On the 450 µm chip the fixed Greedy finds no legal spot for
+Memory_controller under the 10 µm rule, so that chip has no Greedy start.
 
 **Experiment report (中文, all results and figures): download and open
 [docs/PF22_RL_experiment_report.html](docs/PF22_RL_experiment_report.html) in a browser**
@@ -22,8 +25,8 @@ placement and every optimizer result below obeys the 10 µm spacing rule.
 |---|---|
 | RQ1: does RL learn? | One placement, no search: DQN **51.5**, PPO **47.7**. Grid Greedy 67.7, random 336.3. |
 | RQ2: Q-value beam search | DQN Q beam, B = 1,024: **46.8**. No-learning cost beam 56.2, DQN Boltzmann best-of-1,024 56.3, PPO log-prob beam 46.4. |
-| RQ3: RL as the start for SA / Tabu / GA | DQN start + Tabu, 30k evaluations: **39.5**, the best of all. With 3k evaluations: 40.6, same as Greedy + SA with 30k (40.7). |
-| Same-grid control: SA on the RL's 20 × 20 grid | Best 44.5 with 30k evaluations (RL beam: 46.4–46.8 with 1,024). With 3k: 54.7. The grid costs SA about 4 points (continuous SA: 40.7). |
+| RQ3: RL as the start for SA / Tabu / GA | DQN start + Tabu, 30k evaluations: **39.5**, the best of all. With 3k evaluations: 40.6, about the same as Greedy + SA with 30k (41.1). The best result depends on the DQN training seed (37.5 / 41.6 / 39.4). |
+| Same-grid control: SA on the RL's 20 × 20 grid | Best 44.5 with 30k evaluations (RL beam: 46.4–46.8 with 1,024). With 3k: 54.7. The grid costs SA about 3–4 points (continuous SA: 41.1). |
 | RQ5: 450 µm chip | Trained on 450: PPO log-prob beam **104.4** (cost beam 112.8). The 1000 µm model used as is (zero-shot): 173.6, so a new chip size needs retraining. |
 
 Figures and tables: `experiments/results/figures/`.

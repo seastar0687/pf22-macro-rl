@@ -28,7 +28,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-# Original PF22 pipeline, pinned as a git submodule (SpeedTomy/PF22_GNN_CPU @ f35bdb4).
+# Original PF22 pipeline, pinned as a git submodule (SpeedTomy/PF22_GNN_CPU @ 8ff35f4).
 # Override with the PF22_DIR environment variable to point at another checkout.
 PF22_DIR = Path(
     os.environ.get("PF22_DIR")

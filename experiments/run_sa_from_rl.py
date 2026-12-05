@@ -95,16 +95,27 @@ def _entry(search: Dict, method: str, budget: int, eval_seed: Optional[int] = No
     return e
 
 
-def collect_starts(args, problem: GridProblem) -> List[Dict]:
-    """Each start: {group, label, placement, source}."""
+def collect_starts(args, problem: GridProblem, skipped: Optional[List[Dict]] = None) -> List[Dict]:
+    """Each start: {group, label, placement, source}.
+
+    The hard Greedy can fail (no legal candidate on PF22's grid for some macro, e.g. on
+    the 450 um chip): then S1 is left out and, if ``skipped`` is given, the reason is
+    appended to it.
+    """
     chip = f"c{args.chip:g}"
+    starts: List[Dict] = []
     if args.rules == "hard":
-        s1 = {"label": "hard_greedy", "source": "PF22 zone Greedy, illegal candidates skipped",
-              "placement": hard_zone_greedy_placement(problem.design, min_spacing=args.min_spacing)}
+        try:
+            starts.append({"group": "S1_greedy", "label": "hard_greedy",
+                           "source": "PF22 zone Greedy, illegal candidates skipped",
+                           "placement": hard_zone_greedy_placement(problem.design, min_spacing=args.min_spacing)})
+        except RuntimeError as e:
+            print(f"  S1 greedy skipped: {e}", flush=True)
+            if skipped is not None:
+                skipped.append({"group": "S1_greedy", "label": "hard_greedy", "reason": str(e)})
     else:
-        s1 = {"label": "pf22_greedy", "source": "PF22 zone_greedy_placement",
-              "placement": greedy.zone_greedy_placement(problem.design, spacing_um=args.min_spacing)}
-    starts = [dict(group="S1_greedy", **s1)]
+        starts.append({"group": "S1_greedy", "label": "pf22_greedy", "source": "PF22 zone_greedy_placement",
+                       "placement": greedy.zone_greedy_placement(problem.design, spacing_um=args.min_spacing)})
 
     def from_actions(group, label, entry, source):
         placed = {k: problem.anchor(a) for k, a in enumerate(entry["actions"])}
@@ -186,7 +197,10 @@ def main(argv=None) -> int:
     problem = GridProblem(load_design(args.chip), min_spacing=args.min_spacing)
     design = problem.design
     scale = args.chip / 1000.0
-    starts = collect_starts(args, problem)
+    skipped: List[Dict] = []
+    starts = collect_starts(args, problem, skipped)
+    if not starts:
+        raise FileNotFoundError("no starts found; run experiments/run_search.py first")
     print(f"{len(starts)} starts x {args.algos} x {len(args.budgets)} budgets x {len(args.seeds)} seeds", flush=True)
 
     rows = []
@@ -240,7 +254,8 @@ def main(argv=None) -> int:
     out = args.out or RESULTS_DIR / "sa_from_rl" / f"c{args.chip:g}_h{args.hint}_{args.rules}"
     out.mkdir(parents=True, exist_ok=True)
     recorded = {**vars(args), "search_dir": project_relative(args.search_dir), "out": project_relative(out)}
-    write_json(out / "sa.json", {"args": recorded, "environment": environment_info(), "summary": summary, "runs": rows})
+    write_json(out / "sa.json", {"args": recorded, "environment": environment_info(), "skipped_starts": skipped,
+                                 "summary": summary, "runs": rows})
     fields = [k for k in rows[0] if k not in ("history", "history_evals")]
     with open(out / "sa_runs.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")

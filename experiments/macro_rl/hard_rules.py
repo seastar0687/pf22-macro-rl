@@ -2,7 +2,7 @@
 
 PF22 treats spacing as a soft penalty: ``zone_greedy_placement`` weighs it by 3 and
 SA's fast cost adds ``w_spacing * spacing_cost``, so both may end slightly below
-10 um (e.g. 9.886 um for the Greedy start). Here the rule is hard, without editing PF22:
+10 um (e.g. 8.3 um for the 1000 um Greedy). Here the rule is hard, without editing PF22:
 
 - ``hard_zone_greedy_placement``: PF22's zone Greedy (same order, candidate grid and
   zone-distance score), but candidates that break the rule are skipped.
